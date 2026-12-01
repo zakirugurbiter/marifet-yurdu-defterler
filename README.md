@@ -16,9 +16,11 @@ Güncelleme çıktığında uygulama bildirim gösterir; bildirime ya da uygulam
 
 ## Veriler nerede?
 
-* Bütün veriler **yalnızca telefonda** tutulur ve her değişiklikte otomatik kaydedilir.
+* Veriler telefonda tutulur ve her değişiklikte otomatik kaydedilir.
+* Ayarlar → **GitHub'a otomatik yedek** bölümünden bağlanılırsa veriler ayrıca sizin **gizli (private)**
+  GitHub deponuza (`marifet-veri.json`) otomatik yedeklenir. Herkese açık depoya bağlanmayı uygulama reddeder.
 * Ayrıca `Belgeler/MarifetYurdu/otomatik-yedek.json` dosyasına otomatik yedek alınır.
-* Bu depoda hiçbir öğrenci bilgisi yoktur.
+* **Bu depoda hiçbir öğrenci bilgisi yoktur.**
 
 ## Yeni sürüm çıkarmak
 

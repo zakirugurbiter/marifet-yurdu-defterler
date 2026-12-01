@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "İlk sürüm: öğrenciler, yoklama (tarih aralığıyla izin), kurum gün sonu raporu, kayıt defteri, nöbet defteri, kahvaltı ve akşam menüsü (Excel'den yükleme), PDF çıktısı, otomatik kayıt ve yedek, güncelleme bildirimi."
+  "releaseNotes": "GitHub'a otomatik yedek: veriler telefona ve sizin gizli GitHub deponuza otomatik kaydedilir. Telefon değişince veriler GitHub'dan geri gelir. Ayarlar > GitHub'a otomatik yedek bölümünden bağlanın."
 }
