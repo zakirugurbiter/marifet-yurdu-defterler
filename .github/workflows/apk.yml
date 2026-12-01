@@ -64,7 +64,11 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          set -o pipefail
+          if ! ./gradlew assembleRelease --no-daemon 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            grep -E "error|Error|FAILURE|What went wrong|wrong:|Could not|Exception|> " "$RUNNER_TEMP/gradle.log" | grep -v "^> Task" | tail -25 | tr '\n' ' ' | sed 's/%/%25/g' | xargs -0 -I{} echo "::error title=Gradle hatası::{}"
+            exit 1
+          fi
 
       - name: APK dosyasını adlandır
         id: v
