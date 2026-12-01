@@ -25,7 +25,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Sürüm dosyasını yaz
-        run: node -e "require('fs').writeFileSync('www/version.json', JSON.stringify({version: require('./package.json').version}))"
+        run: |
+          node -e "require('fs').writeFileSync('www/version.json', JSON.stringify({ version: require('./package.json').version }))"
+          cat www/version.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
