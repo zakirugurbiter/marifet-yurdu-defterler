@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Marifet Yurdu Defterler</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f5fbf">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <script src="native.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -377,7 +381,7 @@ async function makePdf(){const b=$("pdf"),st=$("pp");if(!S.dl){st.textContent="B
       const o=L?"landscape":"portrait";if(!pdf)pdf=new jspdf.jsPDF({orientation:o,unit:"mm",format:"a4"});else pdf.addPage("a4",o);
       pdf.addImage(img,"JPEG",0,0,L?297:210,L?210:297)}
     pr.innerHTML="";st.textContent="Kaydediliyor…";
-    await S.dl.save({filename:`Yurt Defterleri - ${AY[M-1]} ${Y}.pdf`,data:pdf.output("blob")});st.textContent="PDF hazır."}
+    await S.dl.save({filename:`Marifet Yurdu Defterler - ${AY[M-1]} ${Y}.pdf`,data:pdf.output("blob")});st.textContent="PDF hazır."}
   catch(e){st.textContent=e&&e.code==="declined"?"İndirme iptal edildi.":"PDF oluşturulamadı"+(e&&e.code?" ("+e.code+")":"")+"."}
   finally{b.disabled=false}}
 

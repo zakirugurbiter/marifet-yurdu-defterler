@@ -14,6 +14,12 @@ defterler tek dokunuşla PDF olarak alınıp yazdırılabilir.
 Güncelleme çıktığında uygulama bildirim gösterir; bildirime ya da uygulamadaki
 "İndir ve kur" düğmesine dokunup yeni APK'yı kurmanız yeterlidir. Veriler silinmez.
 
+## Bilgisayarda kullanma
+
+https://zakirugurbiter.github.io/marifet-yurdu-defterler/ adresini Chrome ya da Edge ile açın.
+Adres çubuğundaki "Uygulamayı yükle" simgesiyle (ya da Ayarlar → Bilgisayara kur) masaüstüne kurabilirsiniz.
+Ayarlar → GitHub'a otomatik yedek bölümünden aynı anahtarla bağlanınca telefonla aynı verileri kullanır.
+
 ## Veriler nerede?
 
 * Veriler telefonda tutulur ve her değişiklikte otomatik kaydedilir.

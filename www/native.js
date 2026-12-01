@@ -15,10 +15,11 @@
   var KEY = "marifet-db";
   var DIR = "MarifetYurdu";
   window.__LOCAL_LIBS = true;
-  window.__NATIVE = true;
 
   var Cap = window.Capacitor;
-  var P = (Cap && Cap.Plugins) || {};
+  var isNative = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
+  window.__NATIVE = isNative;
+  var P = (isNative && Cap.Plugins) || {};
   var Prefs = P.Preferences, FS = P.Filesystem, Share = P.Share, AppP = P.App, Notif = P.LocalNotifications, Browser = P.Browser;
 
   /* ---------------- kalıcı depo ---------------- */
@@ -201,7 +202,14 @@
   }
   var downloads = {
     save: async function (o) {
-      if (!FS) throw { code: "unavailable", message: "Dosya sistemi yok" };
+      if (!FS) {
+        var blob = o.data instanceof Blob ? o.data : new Blob([o.data], { type: /\.json$/i.test(o.filename) ? "application/json" : "application/octet-stream" });
+        var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = o.filename;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+        showToast(o.filename + " indirildi");
+        return { status: "saved" };
+      }
       var b64 = await toB64(o.data), res, where = "Belgeler/" + DIR;
       try { res = await FS.writeFile({ path: DIR + "/" + o.filename, data: b64, directory: "DOCUMENTS", recursive: true }); }
       catch (e) { res = await FS.writeFile({ path: o.filename, data: b64, directory: "CACHE", recursive: true }); where = ""; }
@@ -228,7 +236,17 @@
     return false;
   }
   var info = { version: "?" }, lastCheck = 0, upd = null;
+  async function webVersion() {
+    try { var r = await fetch("version.json", { cache: "no-store" }); if (r.ok) info.version = (await r.json()).version || "?"; } catch (e) {}
+    var av = document.getElementById("appv"); if (av) av.textContent = appText();
+  }
+  function appText() {
+    return isNative
+      ? "Sürüm " + info.version + (upd ? " · yeni sürüm " + upd.v + " hazır" : "") + ". Veriler telefonda saklanır; ayrıca Belgeler/" + DIR + "/otomatik-yedek.json dosyasına yedeklenir."
+      : "Web sürümü " + info.version + ". Bu sayfa her açılışta en güncel sürümü yükler. Veriler bu bilgisayarın tarayıcısında saklanır; GitHub'a bağlanırsanız telefonla aynı verileri kullanırsınız.";
+  }
   async function checkUpdate(manual) {
+    if (!isNative) { await webVersion(); if (manual) showToast("Web sürümü her açılışta kendiliğinden güncellenir"); return; }
     if (!manual && Date.now() - lastCheck < 30 * 60 * 1000) return;
     lastCheck = Date.now();
     try {
@@ -253,7 +271,7 @@
       } else if (manual) showToast("Uygulama güncel (" + info.version + ")");
     } catch (e) { if (manual) showToast("Güncelleme kontrol edilemedi; internet bağlantısını kontrol edin."); }
     var av = document.getElementById("appv");
-    if (av) av.textContent = "Sürüm " + info.version + (upd ? " · yeni sürüm " + upd.v + " hazır" : "") + ". Veriler telefonda saklanır; ayrıca Belgeler/" + DIR + "/otomatik-yedek.json dosyasına yedeklenir.";
+    if (av) av.textContent = appText();
   }
   function openUrl(u) { if (Browser) Browser.open({ url: u }); else window.open(u, "_blank"); }
   function banner() {
@@ -278,7 +296,7 @@
     if (!box || box.childElementCount) return;
     box.innerHTML =
       '<div class="card"><h2>GitHub\'a otomatik yedek</h2>' +
-      '<p class="muted" style="margin:0 0 6px">Her değişiklik telefona hemen, birkaç saniye sonra da GitHub\'daki <b>gizli</b> depoya kaydedilir. Telefon değişirse aynı bilgileri girince veriler geri gelir.</p>' +
+      '<p class="muted" style="margin:0 0 6px">Her değişiklik bu cihaza hemen, birkaç saniye sonra da GitHub\'daki <b>gizli</b> depoya kaydedilir. Telefonda ve bilgisayarda aynı bilgilerle bağlanınca ikisi de aynı verileri kullanır.</p>' +
       '<label for="ghr">Gizli depo</label><input id="ghr" autocomplete="off" autocapitalize="off" spellcheck="false">' +
       '<label for="ght">GitHub erişim anahtarı (token)</label><input id="ght" type="password" autocomplete="off" placeholder="github_pat_…">' +
       '<div class="row" style="margin-top:10px"><button class="btn" id="ghsave">Kaydet ve bağla</button><button class="btn ghost" id="ghnow">Şimdi yedekle</button><button class="btn ghost" id="ghget">GitHub\'dan geri yükle</button></div>' +
@@ -287,9 +305,17 @@
     box.querySelector("#ghr").value = gh.repo;
     box.querySelector("#ght").value = gh.token ? "••••••••" : "";
     box.querySelector("#ghs").textContent = gh.token ? (ghState || "Bağlı.") : "Henüz bağlanmadı.";
-    box.querySelector("#appv").textContent = "Sürüm " + info.version + (upd ? " · yeni sürüm " + upd.v + " hazır" : "") +
-      ". Veriler telefonda saklanır; ayrıca Belgeler/" + DIR + "/otomatik-yedek.json dosyasına yedeklenir.";
-    box.querySelector("#nchk").onclick = function () { checkUpdate(true); };
+    box.querySelector("#appv").textContent = appText();
+    if (!isNative) {
+      var row = box.querySelector("#nchk").parentNode; box.querySelector("#nchk").remove();
+      var apk = document.createElement("a"); apk.className = "btn ghost"; apk.style.cssText = "display:inline-flex;align-items:center;text-decoration:none";
+      apk.href = "https://github.com/" + REPO + "/releases/latest"; apk.target = "_blank"; apk.rel = "noopener"; apk.textContent = "Android uygulamasını indir";
+      row.appendChild(apk);
+      if (installEvt) { var ib = document.createElement("button"); ib.className = "btn"; ib.textContent = "Bilgisayara kur";
+        ib.onclick = async function () { installEvt.prompt(); try { await installEvt.userChoice; } catch (e) {} installEvt = null; ib.remove(); };
+        row.insertBefore(ib, row.firstChild); }
+    }
+    var nb = box.querySelector("#nchk"); if (nb) nb.onclick = function () { checkUpdate(true); };
     box.querySelector("#ghsave").onclick = async function () {
       var repo = box.querySelector("#ghr").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/+$/, "");
       var tok = box.querySelector("#ght").value.trim();
@@ -330,6 +356,15 @@
     "#updbar{position:fixed;left:10px;right:10px;bottom:calc(68px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));z-index:40;background:#ff7a1a;color:#fff;border-radius:12px;padding:8px 8px 8px 14px;display:flex;align-items:center;gap:8px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25)}" +
     "#updbar span{flex:1}#updbar button{border:0;border-radius:9px;min-height:40px;padding:0 12px;background:#fff;color:#b44a00;font-weight:700}#updbar .x2{background:none;color:#fff;font-size:22px;padding:0 8px}";
   document.head.appendChild(css);
+
+  var installEvt = null;
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault(); installEvt = e;
+    var box = document.getElementById("native-extra"); if (box) { box.innerHTML = ""; fillExtra(); }
+  });
+  if (!isNative && "serviceWorker" in navigator && location.protocol === "https:") {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  }
 
   document.addEventListener("DOMContentLoaded", function () {
     var h = document.querySelector("h1");
