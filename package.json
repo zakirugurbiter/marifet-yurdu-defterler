@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "Boş bir cihaz GitHub'a boş yedek göndermez; önce yedek dosyasını yüklemeniz istenir."
+  "releaseNotes": "Bilgisayar sürümü pencereye dönüldüğünde telefondaki son değişiklikleri GitHub'dan kendiliğinden alır."
 }

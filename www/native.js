@@ -396,6 +396,12 @@
         else AppP.exitApp();
       });
     }
+    if (!isNative) {
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") { if (!ghDirty) ghPull(false); }
+        else { persistNow(); ghPush(false); }
+      });
+    }
     setTimeout(function () { checkUpdate(false); }, 2500);
     setInterval(function () { checkUpdate(false); }, 3 * 60 * 60 * 1000);
   });
