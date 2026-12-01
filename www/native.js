@@ -154,6 +154,12 @@
   async function ghPush(manual) {
     if (!gh.token || ghBusy) return;
     if (!manual && !ghDirty) return;
+    if (!Object.keys(store.students || {}).length) {
+      ghDirty = false;
+      await setState("Bu cihazda henüz öğrenci yok, GitHub'a bir şey gönderilmedi. Ayarlar → Yedekten geri yükle ile yedek dosyanızı seçin; ardından kendiliğinden GitHub'a yedeklenir.");
+      if (manual) showToast("Önce yedek dosyanızı yükleyin");
+      return;
+    }
     ghBusy = true; clearTimeout(ghTimer);
     try {
       for (var attempt = 0; attempt < 2; attempt++) {
