@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "Bilgisayar sürümü pencereye dönüldüğünde telefondaki son değişiklikleri GitHub'dan kendiliğinden alır."
+  "releaseNotes": "Yoklama ve gün sonu: öğrenci GSB kayıt tarihinden farklı bir günde geldiyse yoklamadaki G'ye dokunun; o günden itibaren VAR olur ve gün sonu raporuna eklenir. Öğrenci kartında 'Yurda geliş tarihi' alanı."
 }
