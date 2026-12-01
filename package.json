@@ -1,0 +1,24 @@
+{
+  "name": "marifet-yurdu-defterler",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
+  "scripts": {
+    "android:create": "cap add android && node scripts/patch-android.mjs",
+    "android:sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/browser": "8.0.5",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/local-notifications": "8.3.1",
+    "@capacitor/preferences": "8.0.1",
+    "@capacitor/share": "8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  },
+  "releaseNotes": "İlk sürüm: öğrenciler, yoklama (tarih aralığıyla izin), kurum gün sonu raporu, kayıt defteri, nöbet defteri, kahvaltı ve akşam menüsü (Excel'den yükleme), PDF çıktısı, otomatik kayıt ve yedek, güncelleme bildirimi."
+}

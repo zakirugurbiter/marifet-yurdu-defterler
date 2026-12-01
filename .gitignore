@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.jks
+*.keystore
+.DS_Store
+seed*.json
+yedek*.json

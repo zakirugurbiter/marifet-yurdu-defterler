@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Marifet Yurdu Defterler</string>
+    <string name="title_activity_main">Marifet Yurdu Defterler</string>
+    <string name="package_name">com.marifet.yurtdefterleri</string>
+    <string name="custom_url_scheme">com.marifet.yurtdefterleri</string>
+</resources>

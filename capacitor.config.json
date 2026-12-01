@@ -1,0 +1,9 @@
+{
+  "appId": "com.marifet.yurtdefterleri",
+  "appName": "Marifet Yurdu Defterler",
+  "webDir": "www",
+  "plugins": {
+    "SystemBars": { "insetsHandling": "css", "style": "DARK", "initialViewportFitValueHint": "cover" },
+    "LocalNotifications": { "smallIcon": "ic_stat_notify", "iconColor": "#0B4F9C" }
+  }
+}

@@ -1,0 +1,87 @@
+name: APK oluştur ve yayınla
+
+# main dalına her gönderimde APK derlenir. package.json'daki sürüm için henüz
+# bir GitHub Release yoksa, yeni Release açılır ve APK eklenir; uygulama bu
+# Release'i görüp telefonda "yeni sürüm" bildirimi gösterir.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Paketleri kur
+        run: npm ci
+
+      - name: Web dosyalarını Android projesine kopyala
+        run: npx cap sync android
+
+      - name: İmza anahtarını hazırla
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$PW" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 ve ANDROID_KEYSTORE_PASSWORD sırları eksik. Settings > Secrets and variables > Actions bölümünden ekleyin."
+            exit 1
+          fi
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/marifet.jks"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/marifet.jks" >> "$GITHUB_ENV"
+
+      - name: APK derle
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: marifet
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: APK dosyasını adlandır
+        id: v
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/Marifet-Yurdu-Defterler-v$V.apk"
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Marifet-Yurdu-Defterler-v${{ steps.v.outputs.version }}
+          path: dist/*.apk
+
+      - name: Release yayınla (bu sürüm daha önce yayınlanmadıysa)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "v$V zaten yayınlanmış; yeni Release açılmadı. Güncelleme için package.json'daki sürümü artırın."
+          else
+            NOTES="$(node -p "(require('./package.json').releaseNotes||'Yeni sürüm.')")"
+            gh release create "v$V" "dist/Marifet-Yurdu-Defterler-v$V.apk" --title "Marifet Yurdu Defterler $V" --notes "$NOTES"
+          fi
