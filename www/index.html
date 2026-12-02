@@ -344,9 +344,17 @@ function pGun(){const L=monthList(),n=dim(Y,M),cap=+S.settings.kapasite||0,ds=Ar
   ${row("Kurum Kapasite",()=>cap)}${row("Kayıtlı Öğrenci Sayısı",i=>sm[i].k)}${row("Kurumda Hazır Bulunan Öğrenci Sayısı",i=>sm[i].v)}${row("İzinli Öğrenci Sayısı",i=>sm[i].y)}${row("Boş Yatak",i=>cap-sm[i].k)}${row("Misafir Öğrenci Sayısı",()=>"-")}</table>`)]}
 function pKay(){const L=monthList(),W=[36,86,118,172,80,86,108,112,56,46,56,56,56],H=["Sıra No","T.C. Kimlik No","Adı Soyadı","Adres","Telefon","Üniversite","Fakülte","Bölüm","Sınıf","Oda No","Yatak No","Ücret","Depozito"];
   const f=v=>v==null||v===""?"":Number(v).toLocaleString("tr-TR");
-  return chunk(L,13).map((part,pi)=>pg("L",`<table style="font-size:9.5px"><colgroup>${W.map(w=>`<col style="width:${w}px">`).join("")}</colgroup>
-  <tr><td colspan="13" style="font-size:16px;font-weight:bold;height:34px">ÖĞRENCİ KAYIT DEFTERİ</td></tr><tr style="height:34px">${H.map(h=>`<th>${h}</th>`).join("")}</tr>
-  ${part.map((s,i)=>`<tr style="height:48px"><td>${pi*13+i+1}</td><td>${esc(s.tc)}</td><td>${esc(s.ad)}</td><td style="font-size:8.5px">${esc(s.adres)}</td><td>${esc(s.tel)}</td><td>${esc(s.uni)}</td><td>${esc(s.fakulte)}</td><td>${esc(s.bolum)}</td><td>${esc(s.sinif)}</td><td>${esc(s.oda)}</td><td>${esc(s.yatak)}</td><td>${f(s.ucret)}</td><td>${f(s.depozito)}</td></tr>`).join("")}</table>`))}
+  const top=`<table style="font-size:9.5px"><colgroup>${W.map(w=>`<col style="width:${w}px">`).join("")}</colgroup>
+  <tr><td colspan="13" style="font-size:16px;font-weight:bold;height:34px">ÖĞRENCİ KAYIT DEFTERİ</td></tr><tr style="height:34px">${H.map(h=>`<th>${h}</th>`).join("")}</tr>`;
+  const rows=L.map((s,i)=>`<tr style="height:48px"><td>${i+1}</td><td>${esc(s.tc)}</td><td>${esc(s.ad)}</td><td style="font-size:8.5px">${esc(s.adres)}</td><td>${esc(s.tel)}</td><td>${esc(s.uni)}</td><td>${esc(s.fakulte)}</td><td>${esc(s.bolum)}</td><td>${esc(s.sinif)}</td><td>${esc(s.oda)}</td><td>${esc(s.yatak)}</td><td>${f(s.ucret)}</td><td>${f(s.depozito)}</td></tr>`);
+  /* Satırların gerçek yüksekliğini ölç: uzun adresli satırlar uzar. Sayfaya sığmayan
+     satır bir sonraki sayfaya geçer; her sayfanın altında en az 40px boşluk kalır. */
+  const pr=$("pr");pr.innerHTML=pg("L",top+rows.join("")+"</table>");
+  const tr=[...pr.querySelectorAll("tr")],head=(tr[0]?.offsetHeight||34)+(tr[1]?.offsetHeight||34),hs=tr.slice(2).map(r=>r.offsetHeight||48);pr.innerHTML="";
+  const AV=794-52-head-40,out=[];let cur=[],used=0;
+  rows.forEach((r,i)=>{const h=hs[i]||48;if(cur.length&&used+h>AV){out.push(cur);cur=[];used=0}cur.push(r);used+=h});
+  if(cur.length||!out.length)out.push(cur);
+  return out.map(p=>pg("L",top+p.join("")+"</table>"))}
 function pNob(){const n=dim(Y,M),P=S.settings.nobet,R=[];for(let d=1;d<=n;d++)for(let s=0;s<3;s++){const a=P[s]||{},b=P[(s+1)%3]||{},t=`${d}.${M}.${Y}/${a.saat||""}`;R.push([a.ad,a.unvan,t,b.ad,b.unvan,t])}
   const head=`<h3>NÖBET DEFTERİ – ${AY[M-1].toLocaleUpperCase("tr")} ${Y}</h3><table style="font-size:9.5px"><colgroup><col style="width:150px"><col style="width:80px"><col style="width:55px"><col style="width:105px"><col style="width:120px"><col style="width:150px"><col style="width:80px"><col style="width:55px"><col style="width:105px"><col></colgroup>
   <tr><th colspan="5" style="font-size:11px">Nöbeti Teslim Eden</th><th colspan="5" style="font-size:11px">Nöbeti Teslim Alan</th></tr>
