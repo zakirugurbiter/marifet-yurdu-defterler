@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "Öğrenciler > Tablo: kayıt defterindeki her bilgi tablodan doğrudan değiştirilebilir. Öğrenciler > Eksikler: boş ya da 0 olan bilgiler listelenir, doldurulur ya da onaylanır. GSB listesi yüklenince eksikler kendiliğinden açılır. Çıktılar değişmedi."
+  "releaseNotes": "Menü yükleme artık Excel'in yanında Word (.docx) ve PDF dosyalarını da okuyor. Menü > Menü yükle (Excel, Word, PDF)."
 }

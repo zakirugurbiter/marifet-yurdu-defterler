@@ -300,8 +300,8 @@ let mTimer=null,mDraft=null,meal="k";
 function vMenu(){const n=dim(Y,M),m=S.menus[mKey()]||{},cnt=meal==="k"?4:3;mDraft=JSON.parse(JSON.stringify(m));
   const dolu=Object.values(m).filter(v=>(v[meal]||[]).some(x=>x)).length;
   return`<div class="seg" role="tablist"><button class="${meal==="k"?"on":""}" data-meal="k">Kahvaltı</button><button class="${meal==="a"?"on":""}" data-meal="a">Akşam yemeği</button></div>
-  <div class="card"><div class="row"><button class="btn" id="mx">Excel'den menü yükle</button><button class="btn ghost" id="mc">Geçen ayı kopyala</button></div>
-  <input type="file" id="mf" accept=".xlsx,.xls" hidden><p class="muted" id="ms" style="margin:8px 0 0">${AY[M-1]} ${meal==="k"?"kahvaltısı":"akşam yemeği"}: ${dolu} / ${n} gün dolu. Yazdıkça kaydedilir.</p></div>
+  <div class="card"><div class="row"><button class="btn" id="mx">Menü yükle (Excel, Word, PDF)</button><button class="btn ghost" id="mc">Geçen ayı kopyala</button></div>
+  <input type="file" id="mf" accept=".xlsx,.xls,.docx,.doc,.pdf,application/pdf" hidden><p class="muted" id="ms" style="margin:8px 0 0">${AY[M-1]} ${meal==="k"?"kahvaltısı":"akşam yemeği"}: ${dolu} / ${n} gün dolu. Yazdıkça kaydedilir.</p></div>
   <div class="card">${Array.from({length:n},(_,i)=>{const d=i+1,v=(m[d]||{})[meal]||[];return`<div class="md"><div class="d"><b>${d} ${AY[M-1].slice(0,3)}</b><span>${GUN[wd(Y,M,d)]}</span></div>
   <div class="mdl">${Array.from({length:cnt},(_,j)=>`<input data-d="${d}" data-j="${j}" aria-label="${d}. gün ${j+1}. çeşit" placeholder="${j+1}. çeşit" value="${esc(v[j]||"")}">`).join("")}</div></div>`}).join("")}</div>`}
 bind.menu=()=>{document.querySelectorAll("[data-meal]").forEach(b=>b.onclick=()=>{meal=b.dataset.meal;render()});
@@ -312,22 +312,66 @@ bind.menu=()=>{document.querySelectorAll("[data-meal]").forEach(b=>b.onclick=()=
     const body={};for(let d=1;d<=dim(Y,M);d++)if(src[d])body[d]=src[d];if(await save(()=>S.db.collection("menus").doc(mKey()).set(body),"Kopyalandı; değiştirmek istediklerinizi düzenleyin")){S.menus[mKey()]=body;render()}};
   $("mx").onclick=()=>$("mf").click();
   $("mf").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("ms").textContent="Okunuyor…";
-    try{$("ms").textContent=await menuImport(f)}catch(err){$("ms").textContent="Dosya okunamadı. Tarih sütununun başlığı TARİH olmalı."}}};
+    try{$("ms").textContent=await menuImport(f)}catch(err){$("ms").textContent="Dosya okunamadı. Menü bir tablo halinde olmalı; tarih sütununun başlığı TARİH olmalı."}e.target.value=""}};
 const trU=v=>String(v??"").toLocaleUpperCase("tr").replace(/\s+/g," ").trim();
+const AYU=AY.map(a=>a.toLocaleUpperCase("tr"));
 function cellDate(v){if(typeof v==="number"&&v>20000){const c=XLSX.SSF.parse_date_code(v);return c?iso(c.y,c.m,c.d):null}
-  const m=String(v??"").trim().match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/);return m?iso(+m[3],+m[2],+m[1]):null}
-async function menuImport(f){await lib("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
-  const wb=XLSX.read(await f.arrayBuffer()),out={},msg=[];
-  for(const nm of wb.SheetNames){const R=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:true,defval:""});
-    const top=trU(nm+" "+R.slice(0,3).flat().join(" "));const t=top.includes("KAHVALTI")?"k":(top.includes("AKŞAM")||top.includes("AKSAM")||top.includes("YEMEK"))?"a":null;if(!t)continue;
+  const t=String(v??"").trim();let m=t.match(/^(\d{1,2})\s*[.\/-]\s*(\d{1,2})\s*[.\/-]\s*(\d{4})/);if(m)return iso(+m[3],+m[2],+m[1]);
+  m=trU(t).match(/^(\d{1,2})\s+([A-ZÇĞİÖŞÜ]+)\s+(\d{4})/);if(m){const k=AYU.indexOf(m[2]);if(k>=0)return iso(+m[3],k+1,+m[1])}return null}
+const CDN="https://cdnjs.cloudflare.com/ajax/libs/";
+/* Word (.docx): belgedeki her tablo ayrı bir menü tablosu sayılır; tablodan önceki yazılar başlık olarak kullanılır */
+async function docxTables(f){await lib(CDN+"xlsx/0.18.5/xlsx.full.min.js");
+  const z=XLSX.CFB.read(new Uint8Array(await f.arrayBuffer()),{type:"array"});
+  const i=z.FullPaths.findIndex(p=>/word\/document\.xml$/i.test(p));if(i<0)throw new Error("docx");
+  const doc=new DOMParser().parseFromString(new TextDecoder().decode(z.FileIndex[i].content),"application/xml");
+  const txt=el=>[...el.getElementsByTagNameNS("*","p")].map(p=>[...p.getElementsByTagNameNS("*","t")].map(t=>t.textContent).join("")).join(" ").trim();
+  const body=doc.getElementsByTagNameNS("*","body")[0],out=[];let before=[];
+  for(const el of body.children){
+    if(el.localName==="p"){const t=[...el.getElementsByTagNameNS("*","t")].map(x=>x.textContent).join("").trim();if(t)before.push(t);continue}
+    if(el.localName!=="tbl")continue;
+    const rows=[...el.children].filter(c=>c.localName==="tr").map(tr=>{const r=[];for(const tc of [...tr.children].filter(c=>c.localName==="tc")){
+      const gs=tc.getElementsByTagNameNS("*","gridSpan")[0],span=gs?+(gs.getAttributeNS(gs.namespaceURI,"val")||gs.getAttribute("w:val")||1):1;
+      r.push(txt(tc));for(let k=1;k<span;k++)r.push("")}return r});
+    out.push({title:before.slice(-3).join(" "),rows});before=[]}
+  return out}
+const joinTxt=(a,b)=>!a?b:(/[^\s][-–]$/.test(a)?a+b:a+" "+b);
+/* PDF: yazıları satır satır toplar; TARİH/ÇEŞİT başlıklarının hizasına göre sütunlara yerleştirir */
+async function pdfTables(f){await lib(CDN+"pdf.js/3.11.174/pdf.min.js");await lib(CDN+"pdf.js/3.11.174/pdf.worker.min.js");
+  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise,out=[];
+  let cur=null,title="";
+  for(let p=1;p<=pdf.numPages;p++){const page=await pdf.getPage(p),tc=await page.getTextContent();
+    const items=tc.items.filter(it=>it.str&&it.str.trim()).map(it=>({s:it.str.trim(),x:it.transform[4],y:it.transform[5],w:it.width||0}));
+    const lines=[];for(const it of items.sort((a,b)=>b.y-a.y||a.x-b.x)){const L=lines.find(l=>Math.abs(l.y-it.y)<3.5);L?L.it.push(it):lines.push({y:it.y,it:[it]})}
+    lines.forEach(l=>l.it.sort((a,b)=>a.x-b.x));
+    for(const l of lines){const U=trU(l.it.map(i=>i.s).join(" "));
+      const isHead=l.it.some(i=>{const u=trU(i.s);return u==="TARİH"||u==="TARIH"});
+      if(isHead){const cols=[];for(const i of l.it){const u=trU(i.s);const lc=cols[cols.length-1];if(lc&&/^(ÇEŞİT|ÇEŞIT|CESIT)/.test(u)&&/^\d+\.?$/.test(lc.h)){lc.h+=" "+u;lc.r=i.x+i.w;continue}cols.push({h:u,x:i.x,r:i.x+i.w})}
+        cols.forEach(c=>c.c=(c.x+c.r)/2);
+        cur={title,cols,rows:[cols.map(c=>c.h)],lastY:l.y,p};out.push(cur);continue}
+      const cont=cur&&cur.p===p&&cur.rows.length>1&&Math.abs(cur.lastY-l.y)<24&&(l.it[0].x+l.it[0].w/2)>((cur.cols[0].c+(cur.cols[1]?.c??0))/2);
+      if(!cur||!cellDate(l.it[0].s)&&!cont){if(/KAHVALTI|AKŞAM|AKSAM|MENÜ/.test(U)){title=U;cur=null}continue}
+      const row=cur.cols.map(()=>"");for(const i of l.it){const ic=i.x+i.w/2;let k=0;for(let c=1;c<cur.cols.length;c++)if(ic>(cur.cols[c-1].c+cur.cols[c].c)/2)k=c;row[k]=joinTxt(row[k],i.s)}
+      cur.lastY=l.y;cur.p=p;
+      if(cellDate(row[0]))cur.rows.push(row);else{const last=cur.rows[cur.rows.length-1];row.forEach((v,c)=>{if(v)last[c]=joinTxt(last[c],v)})}}}
+  return out}
+async function excelTables(f){await lib(CDN+"xlsx/0.18.5/xlsx.full.min.js");const wb=XLSX.read(await f.arrayBuffer());
+  return wb.SheetNames.map(nm=>({title:nm,rows:XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:true,defval:""})}))}
+async function menuImport(f){const nm=f.name.toLowerCase();let T;
+  if(/\.docx$/.test(nm))T=await docxTables(f);else if(/\.pdf$/.test(nm))T=await pdfTables(f);
+  else if(/\.xlsx?$/.test(nm))T=await excelTables(f);else if(/\.doc$/.test(nm))return"Eski Word (.doc) dosyası okunamıyor. Word'de Farklı Kaydet → .docx olarak kaydedip tekrar deneyin.";
+  else return"Excel (.xlsx), Word (.docx) ya da PDF dosyası seçin.";
+  if(!window.XLSX)await lib(CDN+"xlsx/0.18.5/xlsx.full.min.js");
+  const out={},msg=[];
+  for(const tb of T){const R=tb.rows;
+    const top=trU(tb.title+" "+R.slice(0,3).flat().join(" "));const t=top.includes("KAHVALTI")?"k":(top.includes("AKŞAM")||top.includes("AKSAM")||top.includes("YEMEK"))?"a":null;if(!t)continue;
     const hi=R.findIndex(r=>r.some(c=>trU(c)==="TARİH"||trU(c)==="TARIH"));if(hi<0)continue;
     const H=R[hi].map(trU),dc=H.findIndex(c=>c==="TARİH"||c==="TARIH"),gc=H.indexOf("GÜN");
     let cols=H.map((c,i)=>i).filter(i=>i>Math.max(dc,gc)&&(H[i].includes("ÇEŞİT")||H[i]));if(!cols.length)cols=H.map((c,i)=>i).filter(i=>i>Math.max(dc,gc));
     cols=cols.slice(0,t==="k"?4:3);let n=0;
     for(const r of R.slice(hi+1)){const d=cellDate(r[dc]);if(!d)continue;const k=d.slice(0,7),day=String(+d.slice(8));
-      out[k]=out[k]||{};out[k][day]=out[k][day]||{};out[k][day][t]=cols.map(i=>String(r[i]??"").trim());n++}
-    msg.push(`${t==="k"?"kahvaltı":"akşam yemeği"} ${n} gün`)}
-  const keys=Object.keys(out);if(!keys.length)return"Menü bulunamadı. Sayfa başlığında KAHVALTI veya AKŞAM YEMEĞİ, sütunlarda TARİH olmalı.";
+      out[k]=out[k]||{};out[k][day]=out[k][day]||{};out[k][day][t]=cols.map(i=>String(r[i]??"").replace(/\s+/g," ").trim());n++}
+    if(n)msg.push(`${t==="k"?"kahvaltı":"akşam yemeği"} ${n} gün`)}
+  const keys=Object.keys(out);if(!keys.length)return"Menü bulunamadı. Başlıkta KAHVALTI veya AKŞAM YEMEĞİ, tabloda TARİH sütunu olmalı.";
   for(const k of keys){const cur=JSON.parse(JSON.stringify(S.menus[k]||{}));for(const [d,v] of Object.entries(out[k]))cur[d]={...(cur[d]||{}),...v};
     if(!await save(()=>S.db.collection("menus").doc(k).set(cur)))return"Kaydedilemedi.";S.menus[k]=cur}
   const lbl=keys.map(k=>AY[+k.slice(5)-1]+" "+k.slice(0,4)).join(", ");
