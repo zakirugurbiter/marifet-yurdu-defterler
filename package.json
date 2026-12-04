@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "Öğrenci kayıt defteri çıktısı: uzun adresli satırlar artık sayfa sonunda kesilmiyor; sığmayan satır bir sonraki sayfaya geçiyor ve her sayfanın altında boşluk kalıyor."
+  "releaseNotes": "Öğrenciler > Tablo: kayıt defterindeki her bilgi tablodan doğrudan değiştirilebilir. Öğrenciler > Eksikler: boş ya da 0 olan bilgiler listelenir, doldurulur ya da onaylanır. GSB listesi yüklenince eksikler kendiliğinden açılır. Çıktılar değişmedi."
 }

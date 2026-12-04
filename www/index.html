@@ -69,6 +69,7 @@ table.yk{border-collapse:collapse;font-size:12.5px}
 .mdl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--blue2);border-radius:12px;padding:4px;margin-bottom:12px}.seg button{border:0;background:none;min-height:44px;border-radius:9px;font-weight:600;cursor:pointer}.seg button.on{background:var(--card);color:var(--blue);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .gs td,.gs th{font-weight:600}
+.kt{border-collapse:collapse;font-size:14px}.kt th,.kt td{border:1px solid var(--line);padding:0;text-align:left}.kt th{padding:6px 8px;font-size:12.5px;color:var(--mute);white-space:nowrap;background:var(--card)}.kt td:first-child,.kt th:first-child{position:sticky;left:0;z-index:1;background:var(--card);min-width:170px}.kt input{border:0;border-radius:0;min-height:40px;padding:6px 8px;font-size:14px;background:transparent;width:100%}.kt td.warn{background:#ffe7c2}.kt td.warn input{color:#6b3b00}.kt td .btn{min-height:38px;margin:2px 4px}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px}
 .chk input{width:22px;height:22px;min-height:0}
 .dlg{position:fixed;inset:0;background:rgba(5,12,24,.5);display:none;align-items:flex-end;justify-content:center;z-index:20}
@@ -133,6 +134,8 @@ const WORD={V:"VAR",Y:"YOK",G:"Y.GELEN",S:"K.SİLİNEN"};
 function daySum(list,d){let v=0,y=0;for(const s of list){const c=code(s,d);if(c==="V")v++;else if(c==="Y")y++}return{v,y,k:v+y}}
 
 /* ---------- veri ---------- */
+/* Veri değişince ekranı bir sonraki adımda yenile: tablo hücresinden diğerine geçerken imleç kaybolmasın */
+let soonT=null;const soon=()=>{clearTimeout(soonT);soonT=setTimeout(render,0)};
 async function connect(){
   const timer=setTimeout(()=>{if(!S.loaded){S.stale=true;render()}},10000);
   let db=null;try{db=await window.claude?.use?.("db")}catch(e){}
@@ -140,10 +143,10 @@ async function connect(){
   if(!db){clearTimeout(timer);S.err="Veritabanına bağlanılamadı. Kaydetme bu görünümde çalışmaz.";S.loaded=true;render();return}
   S.db=db;const done=()=>{clearTimeout(timer);S.loaded=true;S.stale=false};
   const fail=e=>{S.err="Veri bağlantısı kesildi ("+(e&&e.code||"hata")+"). Sayfayı daha sonra açın.";render()};
-  db.collection("students").onSnapshot(q=>{S.students=q.docs.map(d=>({...d.data(),id:d.id}));if(!q.metadata.fromCache)done();render()},fail);
-  db.collection("izinler").onSnapshot(q=>{S.izin=q.docs.map(d=>({...d.data(),id:d.id}));render()},fail);
-  db.collection("menus").onSnapshot(q=>{const m={};q.docs.forEach(d=>m[d.id]=d.data());S.menus=m;if(view!=="menu")render()},fail);
-  db.doc("app/settings").onSnapshot(d=>{S.settings=d.exists?{...DEF_SET,...d.data()}:DEF_SET;if(view!=="ayarlar")render()},fail);
+  db.collection("students").onSnapshot(q=>{S.students=q.docs.map(d=>({...d.data(),id:d.id}));if(!q.metadata.fromCache)done();soon()},fail);
+  db.collection("izinler").onSnapshot(q=>{S.izin=q.docs.map(d=>({...d.data(),id:d.id}));soon()},fail);
+  db.collection("menus").onSnapshot(q=>{const m={};q.docs.forEach(d=>m[d.id]=d.data());S.menus=m;if(view!=="menu")soon()},fail);
+  db.doc("app/settings").onSnapshot(d=>{S.settings=d.exists?{...DEF_SET,...d.data()}:DEF_SET;if(view!=="ayarlar")soon()},fail);
 }
 async function save(fn,ok){if(!S.db){toast("Kaydedilemedi: veritabanı yok");return false}
   try{await fn();if(ok)toast(ok);return true}catch(e){toast("Kaydedilemedi: "+(e&&e.code||e));return false}}
@@ -167,21 +170,49 @@ function render(){
   const V={ogrenciler:vOgr,yoklama:vYok,menu:vMenu,defterler:vDef,ayarlar:vAyar}[view];
   const keep=document.activeElement&&document.activeElement.id;
   $("main").innerHTML=note+V();bind[view]&&bind[view]();
-  if(keep&&$(keep)&&keep==="srch"){const e=$(keep);e.focus();e.setSelectionRange(e.value.length,e.value.length)}
+  if(keep&&$(keep)&&(keep==="srch"||keep.startsWith("c_"))){const e=$(keep);e.focus();try{e.setSelectionRange(e.value.length,e.value.length)}catch(x){}}
 }
 const bind={};
 
 /* ---------- Öğrenciler ---------- */
 function tagOf(s){if(s.ayrilis&&s.ayrilis<=mEnd())return`<span class="tag t-out">Ayrıldı ${trd(s.ayrilis).slice(0,5)}</span>`;
   if(s.kayit>=mStart())return`<span class="tag t-new">Yeni ${trd(s.kayit).slice(0,5)}</span>`;return`<span class="tag t-in">Yurtta</span>`}
+/* Kayıt defteri sütunları: tabloda düzenlenebilir, eksik/0 kontrolü bunlara bakar */
+const KD=[["tc","T.C. Kimlik No",120],["tel","Telefon",120],["adres","Adres",260],["uni","Üniversite",190],["fakulte","Fakülte",210],["bolum","Bölüm",210],["sinif","Sınıf",100],["oda","Oda No",70],["yatak","Yatak No",90],["ucret","Ücret",90,"n"],["depozito","Depozito",90,"n"]];
+const NUMF=new Set(["ucret","depozito"]);
+const issues=s=>KD.filter(([f])=>{const v=s[f];return v==null||String(v).trim()===""||(NUMF.has(f)&&Number(v)===0)}).map(x=>x[0]);
+const needsCheck=s=>!s.onay&&issues(s).length>0;
+let ogMode="liste";
 function vOgr(){
-  const L=monthList().filter(s=>!q||(s.ad+" "+s.oda+" "+s.tc).toLocaleLowerCase("tr").includes(q.toLocaleLowerCase("tr")));
-  return`<div class="row" style="margin-bottom:10px"><button class="btn" id="add">+ Yeni öğrenci</button><button class="btn ghost" id="imp">GSB listesinden aktar</button></div>
+  const all=monthList(),eks=all.filter(needsCheck);
+  const L=all.filter(s=>!q||(s.ad+" "+s.oda+" "+s.tc).toLocaleLowerCase("tr").includes(q.toLocaleLowerCase("tr")));
+  const seg=`<div class="seg" style="grid-template-columns:1fr 1fr 1fr"><button class="${ogMode==="liste"?"on":""}" data-og="liste">Liste</button><button class="${ogMode==="tablo"?"on":""}" data-og="tablo">Tablo (düzenle)</button><button class="${ogMode==="eksik"?"on":""}" data-og="eksik">Eksikler${eks.length?" ("+eks.length+")":""}</button></div>`;
+  const top=`<div class="row" style="margin-bottom:10px"><button class="btn" id="add">+ Yeni öğrenci</button><button class="btn ghost" id="imp">GSB listesinden aktar</button></div>`;
+  if(ogMode==="liste")return seg+top+(eks.length?`<div class="note">${eks.length} öğrencide boş ya da 0 görünen bilgi var. <a href="#ogrenciler" id="goEks">Eksikler</a> bölümünden doldurun ya da doğruysa onaylayın.</div>`:"")+`
   <input id="srch" placeholder="Ad, oda veya TC ara" value="${esc(q)}" style="margin-bottom:10px">
-  <div class="list">${L.map(s=>`<button class="st" data-id="${esc(s.id)}"><span class="nm">${esc(s.ad)}<small>Oda ${esc(s.oda)} · ${esc(s.yatak)}${s.ucret===""||s.ucret==null?" · ücret eksik":""}</small></span>${tagOf(s)}</button>`).join("")||`<p class="muted">${S.loaded?"Bu ay listede öğrenci yok. GSB listesini aktararak ya da yeni öğrenci ekleyerek başlayın.":"Yükleniyor…"}</p>`}</div>
-  <p class="muted" style="margin-top:12px">${AY[M-1]} ayında en az bir gün yurtta olan öğrenciler listelenir. Ayrılan öğrenci kaybolmaz; geçmiş aylarda görünmeye devam eder.</p>`}
-bind.ogrenciler=()=>{$("srch").oninput=e=>{q=e.target.value;render()};$("add").onclick=()=>edit(null);$("imp").onclick=impDlg;
-  document.querySelectorAll(".st").forEach(b=>b.onclick=()=>edit(S.students.find(s=>s.id===b.dataset.id)))};
+  <div class="list">${L.map(s=>`<button class="st" data-id="${esc(s.id)}"><span class="nm">${esc(s.ad)}<small>Oda ${esc(s.oda)} · ${esc(s.yatak)}${needsCheck(s)?" · "+issues(s).length+" eksik":""}</small></span>${tagOf(s)}</button>`).join("")||`<p class="muted">${S.loaded?"Bu ay listede öğrenci yok. GSB listesini aktararak ya da yeni öğrenci ekleyerek başlayın.":"Yükleniyor…"}</p>`}</div>
+  <p class="muted" style="margin-top:12px">${AY[M-1]} ayında en az bir gün yurtta olan öğrenciler listelenir. Ayrılan öğrenci kaybolmaz; geçmiş aylarda görünmeye devam eder.</p>`;
+  const rows=ogMode==="eksik"?eks:L;
+  const info=ogMode==="eksik"
+    ?(eks.length?`<div class="note">Aşağıda her öğrencinin sadece boş ya da 0 olan bilgileri var. Doğrusunu yazın; bilgi gerçekten 0 ya da boşsa (örn. ücretsiz kalan öğrenci, depozito alınmadı) <b>Onayla</b>'ya basın. Onaylanan öğrenci bir daha uyarı vermez; bilgilerini sonra Tablo'dan yine değiştirebilirsiniz.</div><div class="row" style="margin-bottom:10px"><button class="btn ghost" id="onayAll">Hepsini olduğu gibi onayla</button></div>`
+      :`<div class="card"><b>Eksik bilgi yok.</b><p class="muted" style="margin:4px 0 0">${AY[M-1]} ayındaki bütün öğrencilerin kayıt defteri bilgileri dolu ya da onaylı.</p></div>`)
+    :`<input id="srch" placeholder="Ad, oda veya TC ara" value="${esc(q)}" style="margin-bottom:10px"><p class="muted" style="margin:0 0 8px">Hücreye dokunup değiştirin; hücreden çıkınca kaydedilir. Bu bilgiler kayıt defteri çıktısına aynen gelir. Turuncu: boş ya da 0.</p>`;
+  if(!rows.length)return seg+top+info;
+  if(ogMode==="eksik")return seg+top+info+`<div class="list">${rows.map(s=>`<div class="card" style="margin:0"><b>${esc(s.ad)}</b><span class="muted" style="font-size:13px"> · Oda ${esc(s.oda||"?")}</span>
+    <div class="grid2">${issues(s).map(f=>{const c=KD.find(x=>x[0]===f);return`<div><label for="c_${esc(s.id)}_${f}">${c[1]}${NUMF.has(f)&&s[f]!=null&&s[f]!==""&&Number(s[f])===0?" (şu an 0)":" (boş)"}</label><input class="ek" id="c_${esc(s.id)}_${f}" data-id="${esc(s.id)}" data-f="${f}" value="${esc(s[f]??"")}"${NUMF.has(f)?' inputmode="numeric"':""} style="background:#fff4e0;color:#3b2a00"></div>`}).join("")}</div>
+    <div class="row" style="margin-top:10px"><button class="btn" data-onay="${esc(s.id)}">Onayla</button><span class="muted" style="font-size:13px">Yazdıklarınız hücreden çıkınca kaydedilir. 0 ya da boş doğruysa sadece Onayla'ya basın.</span></div></div>`).join("")}</div>`;
+  return seg+top+info+`<div class="gridw"><table class="kt"><thead><tr><th>Adı Soyadı</th>${KD.map(c=>`<th style="min-width:${c[2]}px">${c[1]}</th>`).join("")}${ogMode==="eksik"?"<th></th>":""}</tr></thead><tbody>
+  ${rows.map(s=>{const bad=new Set(issues(s));return`<tr><td><input id="c_${esc(s.id)}_ad" data-id="${esc(s.id)}" data-f="ad" value="${esc(s.ad)}" aria-label="Adı Soyadı"></td>${KD.map(([f,l])=>`<td class="${bad.has(f)?"warn":""}"><input id="c_${esc(s.id)}_${f}" data-id="${esc(s.id)}" data-f="${f}" value="${esc(s[f]??"")}" aria-label="${esc(s.ad)} ${l}"${NUMF.has(f)?' inputmode="numeric"':""}></td>`).join("")}${ogMode==="eksik"?`<td><button class="btn" data-onay="${esc(s.id)}">Onayla</button></td>`:""}</tr>`}).join("")}</tbody></table></div>`}
+async function cellSave(e){const s=S.students.find(x=>x.id===e.dataset.id);if(!s)return;const f=e.dataset.f;let v=e.value.trim();
+  if(NUMF.has(f))v=v===""?null:(+v.replace(/[^\d]/g,"")||0);else if(f==="ad")v=v.toLocaleUpperCase("tr");
+  if((s[f]??"")===(v??""))return;const o={...s,[f]:v};delete o.id;await save(()=>S.db.collection("students").doc(s.id).set(o),"Kaydedildi")}
+bind.ogrenciler=()=>{const sr=$("srch");if(sr)sr.oninput=e=>{q=e.target.value;render()};$("add").onclick=()=>edit(null);$("imp").onclick=impDlg;
+  document.querySelectorAll("[data-og]").forEach(b=>b.onclick=()=>{ogMode=b.dataset.og;render()});
+  const ge=$("goEks");if(ge)ge.onclick=e=>{e.preventDefault();ogMode="eksik";render()};
+  document.querySelectorAll(".st").forEach(b=>b.onclick=()=>edit(S.students.find(s=>s.id===b.dataset.id)));
+  document.querySelectorAll(".kt input,input.ek").forEach(e=>{e.onchange=()=>cellSave(e);e.onkeydown=k=>{if(k.key==="Enter")e.blur()}});
+  document.querySelectorAll("[data-onay]").forEach(b=>b.onclick=async()=>{const s=S.students.find(x=>x.id===b.dataset.onay);if(!s)return;const o={...s,onay:today()};delete o.id;await save(()=>S.db.collection("students").doc(s.id).set(o),s.ad+" onaylandı")});
+  const oa=$("onayAll");if(oa)oa.onclick=async()=>{const L=monthList().filter(needsCheck);await save(async()=>{for(const s of L){const o={...s,onay:today()};delete o.id;await S.db.collection("students").doc(s.id).set(o)}},L.length+" öğrenci onaylandı")}};
 const FLD=[["ad","Adı Soyadı"],["tc","T.C. Kimlik No"],["tel","Telefon"],["adres","Adres"],["uni","Üniversite"],["fakulte","Fakülte"],["bolum","Bölüm"],["sinif","Sınıf"],["oda","Oda No"],["yatak","Yatak No"],["ucret","Ücret"],["depozito","Depozito"],["kayit","GSB giriş tarihi","date"],["gelis","Yurda geliş tarihi (boşsa GSB giriş tarihi; yoklamada VAR bu günden başlar)","date"],["ayrilis","Ayrılış tarihi (boş = yurtta)","date"],["ayrilisNeden","Ayrılış sebebi"]];
 function openDlg(h){$("sheet").innerHTML=h;$("dlg").classList.add("open")}
 function closeDlg(){$("dlg").classList.remove("open")}
@@ -210,7 +241,9 @@ function impDlg(){openDlg(`<h2>GSB listesinden aktar</h2><p class="muted">GSB'de
   $("gp").onclick=async()=>{let rows=null;const f=$("gf").files[0];$("gr").textContent="Okunuyor…";
     try{if(f){await lib("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");const wb=XLSX.read(await f.arrayBuffer());rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:""})}
       else rows=$("gt").value.split(/\r?\n/).map(l=>l.split("\t"))}catch(e){$("gr").textContent="Dosya okunamadı.";return}
-    $("gr").textContent=await gsbImport(rows)}}
+    $("gr").textContent=await gsbImport(rows);
+    const n=monthList().filter(needsCheck).length;
+    if(n){$("gr").textContent+=` ${n} öğrencide boş ya da 0 bilgi var; Eksikler bölümü açılıyor.`;setTimeout(()=>{closeDlg();ogMode="eksik";location.hash="ogrenciler";render()},1800)}}}
 const pdate=v=>{v=String(v||"").trim();const m=v.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4})$/);if(!m)return/^\d{4}-\d\d-\d\d/.test(v)?v.slice(0,10):null;let y=+m[3];if(y<100)y+=2000;return iso(y,+m[2],+m[1])};
 async function gsbImport(rows){
   const hi=rows.findIndex(r=>r.some(c=>String(c).trim()==="Tc No")&&r.some(c=>String(c).trim()==="Adı Soyadı"));
