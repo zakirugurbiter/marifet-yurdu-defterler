@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "Menü yükleme artık Excel'in yanında Word (.docx) ve PDF dosyalarını da okuyor. Menü > Menü yükle (Excel, Word, PDF)."
+  "releaseNotes": "Menü yükleme: başlık aranmıyor; ilk sütunu tarih olan her satır alınır, gün adı kendiliğinden yazılır. Dosya Menü ekranında seçili sekmeye (kahvaltı / akşam yemeği) yüklenir."
 }
