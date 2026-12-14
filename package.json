@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.10.5",
+  "version": "1.10.6",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "GSB aktarımında fakülte artık bölüme göre kendiliğinden doluyor; eski (ayrılmış) öğrenciler de aktarılıyor, geçmiş aylar tam; sınıf '4.Sınıf' yerine '4', telefonlar +90'sız yazılıyor."
+  "releaseNotes": "GSB aktarımı elle düzelttiğiniz bilgileri ve uygulamada girdiğiniz ayrılışları artık korur; yoklama, izin, ücret, fakülte zaten korunuyordu."
 }
