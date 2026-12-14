@@ -55,6 +55,7 @@ nav a{flex:1;max-width:172px;text-align:center;padding:10px 2px 12px;color:var(-
 nav a.on{color:var(--blue);box-shadow:inset 0 3px 0 var(--blue)}
 nav svg{display:block;margin:0 auto 2px;width:22px;height:22px}
 .gridw{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:12px;background:var(--card);overscroll-behavior:contain}
+.gsw{max-height:none!important;overflow-y:hidden;overscroll-behavior:auto}
 .yk thead th,.kt thead th{position:sticky;top:0;z-index:2;background:var(--card);box-shadow:0 1px 0 var(--line)}
 .yk thead th:first-child,.kt thead th:first-child{z-index:4}
 table.yk{border-collapse:collapse;font-size:12.5px}
@@ -221,8 +222,15 @@ function tagOf(s){if(s.ayrilis&&s.ayrilis<=mEnd())return`<span class="tag t-out"
 /* Kayıt defteri sütunları: tabloda düzenlenebilir, eksik/0 kontrolü bunlara bakar */
 const KD=[["tc","T.C. Kimlik No",120],["tel","Telefon",120],["adres","Adres",260],["uni","Üniversite",190],["fakulte","Fakülte",210],["bolum","Bölüm",210],["sinif","Sınıf",100],["oda","Oda No",70],["yatak","Yatak No",90],["ucret","Ücret",90,"n"],["depozito","Depozito",90,"n"]];
 const NUMF=new Set(["ucret","depozito"]);
-const issues=s=>KD.filter(([f])=>{const v=s[f];return v==null||String(v).trim()===""||(NUMF.has(f)&&Number(v)===0)}).map(x=>x[0]);
-const needsCheck=s=>!s.onay&&issues(s).length>0;
+/* Ücret ay ay tutulur: ucretAy["2026-11"]; o ay girilmemişse standart ücret (s.ucret) kullanılır.
+   Eksik kontrolü: ücret her ay ayrı (o ay onaylanmadıysa 0/boş = eksik); depozito sayılmaz; diğer bilgiler bir kez onaylanır. */
+const ucretOf=(s,k=mKey())=>(s.ucretAy&&s.ucretAy[k]!=null)?s.ucretAy[k]:s.ucret;
+const emptyV=v=>v==null||String(v).trim()==="";
+const feeIssue=s=>!(s.ucretOnay||{})[mKey()]&&(emptyV(ucretOf(s))||Number(ucretOf(s))===0);
+const issues=s=>[...(s.onay?[]:KD.filter(([f])=>f!=="ucret"&&f!=="depozito"&&emptyV(s[f])).map(x=>x[0])),...(feeIssue(s)?["ucret"]:[])];
+const needsCheck=s=>issues(s).length>0;
+const valOf=(s,f)=>f==="ucret"?ucretOf(s):s[f];
+const labOf=(f,l)=>f==="ucret"?"Ücret ("+AY[M-1]+")":l;
 let ogMode="liste";
 function vOgr(){
   const all=monthList(),eks=all.filter(needsCheck);
@@ -235,26 +243,28 @@ function vOgr(){
   <p class="muted" style="margin-top:12px">${AY[M-1]} ayında en az bir gün yurtta olan öğrenciler listelenir. Ayrılan öğrenci kaybolmaz; geçmiş aylarda görünmeye devam eder.</p>`;
   const rows=ogMode==="eksik"?eks:L;
   const info=ogMode==="eksik"
-    ?(eks.length?`<div class="note">Aşağıda her öğrencinin sadece boş ya da 0 olan bilgileri var. Doğrusunu yazın; bilgi gerçekten 0 ya da boşsa (örn. ücretsiz kalan öğrenci, depozito alınmadı) <b>Onayla</b>'ya basın. Onaylanan öğrenci bir daha uyarı vermez; bilgilerini sonra Tablo'dan yine değiştirebilirsiniz.</div><div class="row" style="margin-bottom:10px"><button class="btn ghost" id="onayAll">Hepsini olduğu gibi onayla</button></div>`
-      :`<div class="card"><b>Eksik bilgi yok.</b><p class="muted" style="margin:4px 0 0">${AY[M-1]} ayındaki bütün öğrencilerin kayıt defteri bilgileri dolu ya da onaylı.</p></div>`)
-    :`<input id="srch" placeholder="Ad, oda veya TC ara" value="${esc(q)}" style="margin-bottom:10px"><p class="muted" style="margin:0 0 8px">Hücreye dokunup değiştirin; hücreden çıkınca kaydedilir. Bu bilgiler kayıt defteri çıktısına aynen gelir. Turuncu: boş ya da 0.</p>`;
+    ?(eks.length?`<div class="note"><b>${AY[M-1]} ${Y}</b> için eksikler. Ücret her ay ayrı kontrol edilir: bu ay alınan ücreti yazın; bu ay ücret alınmadıysa ya da öğrenci ücretsizse <b>Onayla</b>'ya basın (yalnız bu ay için geçerli). Depozito eksik sayılmaz. Başka ayın eksikleri için üstten ayı değiştirin.</div><div class="row" style="margin-bottom:10px"><button class="btn ghost" id="onayAll">Hepsini olduğu gibi onayla</button></div>`
+      :`<div class="card"><b>Eksik bilgi yok.</b><p class="muted" style="margin:4px 0 0">${AY[M-1]} ayındaki bütün öğrencilerin ücreti ve kayıt defteri bilgileri dolu ya da onaylı.</p></div>`)
+    :`<input id="srch" placeholder="Ad, oda veya TC ara" value="${esc(q)}" style="margin-bottom:10px"><p class="muted" style="margin:0 0 8px">Hücreye dokunup değiştirin; hücreden çıkınca kaydedilir. Bu bilgiler kayıt defteri çıktısına aynen gelir. Ücret sütunu yalnız ${AY[M-1]} ayınındır; diğer aylar için üstten ayı değiştirin. Turuncu: boş ya da 0.</p>`;
   if(!rows.length)return seg+top+info;
   if(ogMode==="eksik")return seg+top+info+`<div class="list">${rows.map(s=>`<div class="card" style="margin:0"><b>${esc(s.ad)}</b><span class="muted" style="font-size:13px"> · Oda ${esc(s.oda||"?")}</span>
-    <div class="grid2">${issues(s).map(f=>{const c=KD.find(x=>x[0]===f);return`<div><label for="c_${esc(s.id)}_${f}">${c[1]}${NUMF.has(f)&&s[f]!=null&&s[f]!==""&&Number(s[f])===0?" (şu an 0)":" (boş)"}</label><input class="ek" id="c_${esc(s.id)}_${f}" data-id="${esc(s.id)}" data-f="${f}" value="${esc(s[f]??"")}"${NUMF.has(f)?' inputmode="numeric"':""} style="background:#fff4e0;color:#3b2a00"></div>`}).join("")}</div>
+    <div class="grid2">${issues(s).map(f=>{const c=KD.find(x=>x[0]===f);return`<div><label for="c_${esc(s.id)}_${f}">${labOf(f,c[1])}${NUMF.has(f)&&!emptyV(valOf(s,f))&&Number(valOf(s,f))===0?" (şu an 0)":" (boş)"}</label><input class="ek" id="c_${esc(s.id)}_${f}" data-id="${esc(s.id)}" data-f="${f}" value="${esc(valOf(s,f)??"")}"${NUMF.has(f)?' inputmode="numeric"':""} style="background:#fff4e0;color:#3b2a00"></div>`}).join("")}</div>
     <div class="row" style="margin-top:10px"><button class="btn" data-onay="${esc(s.id)}">Onayla</button><span class="muted" style="font-size:13px">Yazdıklarınız hücreden çıkınca kaydedilir. 0 ya da boş doğruysa sadece Onayla'ya basın.</span></div></div>`).join("")}</div>`;
-  return seg+top+info+`<div class="gridw"><table class="kt"><thead><tr><th>Adı Soyadı</th>${KD.map(c=>`<th style="min-width:${c[2]}px">${c[1]}</th>`).join("")}${ogMode==="eksik"?"<th></th>":""}</tr></thead><tbody>
-  ${rows.map(s=>{const bad=new Set(issues(s));return`<tr><td><input id="c_${esc(s.id)}_ad" data-id="${esc(s.id)}" data-f="ad" value="${esc(s.ad)}" aria-label="Adı Soyadı"></td>${KD.map(([f,l])=>`<td class="${bad.has(f)?"warn":""}"><input id="c_${esc(s.id)}_${f}" data-id="${esc(s.id)}" data-f="${f}" value="${esc(s[f]??"")}" aria-label="${esc(s.ad)} ${l}"${NUMF.has(f)?' inputmode="numeric"':""}></td>`).join("")}${ogMode==="eksik"?`<td><button class="btn" data-onay="${esc(s.id)}">Onayla</button></td>`:""}</tr>`}).join("")}</tbody></table></div>`}
+  return seg+top+info+`<div class="gridw"><table class="kt"><thead><tr><th>Adı Soyadı</th>${KD.map(c=>`<th style="min-width:${c[2]}px">${labOf(c[0],c[1])}</th>`).join("")}${ogMode==="eksik"?"<th></th>":""}</tr></thead><tbody>
+  ${rows.map(s=>{const bad=new Set(issues(s));return`<tr><td><input id="c_${esc(s.id)}_ad" data-id="${esc(s.id)}" data-f="ad" value="${esc(s.ad)}" aria-label="Adı Soyadı"></td>${KD.map(([f,l])=>`<td class="${bad.has(f)?"warn":""}"><input id="c_${esc(s.id)}_${f}" data-id="${esc(s.id)}" data-f="${f}" value="${esc(valOf(s,f)??"")}" aria-label="${esc(s.ad)} ${labOf(f,l)}"${NUMF.has(f)?' inputmode="numeric"':""}></td>`).join("")}${ogMode==="eksik"?`<td><button class="btn" data-onay="${esc(s.id)}">Onayla</button></td>`:""}</tr>`}).join("")}</tbody></table></div>`}
 async function cellSave(e){const s=S.students.find(x=>x.id===e.dataset.id);if(!s)return;const f=e.dataset.f;let v=e.value.trim();
   if(NUMF.has(f))v=v===""?null:(+v.replace(/[^\d]/g,"")||0);else if(f==="ad")v=v.toLocaleUpperCase("tr");
-  if((s[f]??"")===(v??""))return;const o={...s,[f]:v};delete o.id;await save(()=>S.db.collection("students").doc(s.id).set(o),"Kaydedildi",s.ad+" · "+(KD.find(x=>x[0]===f)?.[1]||"Ad"))}
+  if((valOf(s,f)??"")===(v??""))return;const o={...s};delete o.id;
+  if(f==="ucret")o.ucretAy={...(s.ucretAy||{}),[mKey()]:v};else o[f]=v;
+  await save(()=>S.db.collection("students").doc(s.id).set(o),"Kaydedildi",s.ad+" · "+labOf(f,KD.find(x=>x[0]===f)?.[1]||"Ad"))}
 bind.ogrenciler=()=>{const sr=$("srch");if(sr)sr.oninput=e=>{q=e.target.value;render()};$("add").onclick=()=>edit(null);$("imp").onclick=impDlg;
   document.querySelectorAll("[data-og]").forEach(b=>b.onclick=()=>{ogMode=b.dataset.og;render()});
   const ge=$("goEks");if(ge)ge.onclick=e=>{e.preventDefault();ogMode="eksik";render()};
   document.querySelectorAll(".st").forEach(b=>b.onclick=()=>edit(S.students.find(s=>s.id===b.dataset.id)));
   document.querySelectorAll(".kt input,input.ek").forEach(e=>{e.onchange=()=>cellSave(e);e.onkeydown=k=>{if(k.key==="Enter")e.blur()}});
-  document.querySelectorAll("[data-onay]").forEach(b=>b.onclick=async()=>{const s=S.students.find(x=>x.id===b.dataset.onay);if(!s)return;const o={...s,onay:today()};delete o.id;await save(()=>S.db.collection("students").doc(s.id).set(o),s.ad+" onaylandı")});
-  const oa=$("onayAll");if(oa)oa.onclick=async()=>{const L=monthList().filter(needsCheck);await save(async()=>{for(const s of L){const o={...s,onay:today()};delete o.id;await S.db.collection("students").doc(s.id).set(o)}},L.length+" öğrenci onaylandı")}};
-const FLD=[["ad","Adı Soyadı"],["tc","T.C. Kimlik No"],["tel","Telefon"],["adres","Adres"],["uni","Üniversite"],["fakulte","Fakülte"],["bolum","Bölüm"],["sinif","Sınıf"],["oda","Oda No"],["yatak","Yatak No"],["ucret","Ücret"],["depozito","Depozito"],["kayit","GSB giriş tarihi","date"],["gelis","Yurda geliş tarihi (boşsa GSB giriş tarihi; yoklamada VAR bu günden başlar)","date"],["ayrilis","Ayrılış tarihi (boş = yurtta)","date"],["ayrilisNeden","Ayrılış sebebi"]];
+  document.querySelectorAll("[data-onay]").forEach(b=>b.onclick=async()=>{const s=S.students.find(x=>x.id===b.dataset.onay);if(!s)return;const o={...s,onay:s.onay||today(),ucretOnay:{...(s.ucretOnay||{}),[mKey()]:true}};delete o.id;await save(()=>S.db.collection("students").doc(s.id).set(o),s.ad+" onaylandı ("+AY[M-1]+")")});
+  const oa=$("onayAll");if(oa)oa.onclick=async()=>{const L=monthList().filter(needsCheck);await save(async()=>{for(const s of L){const o={...s,onay:s.onay||today(),ucretOnay:{...(s.ucretOnay||{}),[mKey()]:true}};delete o.id;await S.db.collection("students").doc(s.id).set(o)}},L.length+" öğrenci onaylandı ("+AY[M-1]+")")}};
+const FLD=[["ad","Adı Soyadı"],["tc","T.C. Kimlik No"],["tel","Telefon"],["adres","Adres"],["uni","Üniversite"],["fakulte","Fakülte"],["bolum","Bölüm"],["sinif","Sınıf"],["oda","Oda No"],["yatak","Yatak No"],["ucret","Standart aylık ücret (ay ay farklıysa Tablo'dan o aya yazın)"],["depozito","Depozito"],["kayit","GSB giriş tarihi","date"],["gelis","Yurda geliş tarihi (boşsa GSB giriş tarihi; yoklamada VAR bu günden başlar)","date"],["ayrilis","Ayrılış tarihi (boş = yurtta)","date"],["ayrilisNeden","Ayrılış sebebi"]];
 function openDlg(h){$("sheet").innerHTML=h;$("dlg").classList.add("open")}
 function closeDlg(){$("dlg").classList.remove("open")}
 $("dlg").onclick=e=>{if(e.target.id==="dlg")closeDlg()};
@@ -313,7 +323,7 @@ function vYok(){const L=monthList(),n=dim(Y,M),ms=mStart(),me=mEnd();
   <tbody>${L.map(s=>`<tr><td>${esc(s.ad)}</td>${Array.from({length:n},(_,i)=>{const c=code(s,i+1);return`<td class="${c!=="S"?"c ":""}c${c}" data-s="${esc(s.id)}" data-d="${i+1}">${c==="S"?"–":c==="G"?"G":c==="Y"?"Y":"V"}</td>`}).join("")}</tr>`).join("")}</tbody></table></div>
   <p class="muted" style="margin-top:8px">V = VAR · Y = YOK · G = yeni gelen, henüz yurda gelmedi (raporda sayılmaz) · – = kaydı silinen</p></div>
   <div class="card"><h2>Kurum gün sonu raporu</h2><p class="muted" style="margin:0 0 8px">Yoklamadan kendiliğinden hesaplanır. Kayıtlı = VAR + YOK; G (yeni gelen) ve K.SİLİNEN sayılmaz. G'li öğrenci VAR'a geçtiği gün Kayıtlı bir artar, Boş yatak bir azalır; izin girince İzinli, öğrenci ayrılınca Kayıtlı hemen değişir.</p>
-  <div class="gridw"><table class="yk gs"><thead><tr><th>Gün</th>${Array.from({length:n},(_,i)=>`<th>${i+1}</th>`).join("")}</tr></thead><tbody>
+  <div class="gridw gsw"><table class="yk gs"><thead><tr><th>Gün</th>${Array.from({length:n},(_,i)=>`<th>${i+1}</th>`).join("")}</tr></thead><tbody>
   ${(()=>{const cap=+S.settings.kapasite||0,sm=Array.from({length:n},(_,i)=>daySum(L,i+1));return[["Kapasite",()=>cap],["Kayıtlı",i=>sm[i].k],["Hazır bulunan",i=>sm[i].v],["İzinli",i=>sm[i].y],["Boş yatak",i=>cap-sm[i].k]].map(r=>`<tr><td>${r[0]}</td>${sm.map((x,i)=>`<td>${r[1](i)}</td>`).join("")}</tr>`).join("")})()}
   </tbody></table></div></div>
   <div class="card"><h2>İzin ekle</h2><p class="muted" style="margin:0 0 4px">Seçtiğiniz tarihler arası (iki gün dahil) yoklamada YOK yazılır.</p>
@@ -478,7 +488,7 @@ function pKay(){const L=monthList(),W=[36,86,118,172,80,86,108,112,56,46,56,56,5
   const f=v=>v==null||v===""?"":Number(v).toLocaleString("tr-TR");
   const top=`<table style="font-size:9.5px"><colgroup>${W.map(w=>`<col style="width:${w}px">`).join("")}</colgroup>
   <tr><td colspan="13" style="font-size:16px;font-weight:bold;height:34px">ÖĞRENCİ KAYIT DEFTERİ</td></tr><tr style="height:34px">${H.map(h=>`<th>${h}</th>`).join("")}</tr>`;
-  const rows=L.map((s,i)=>`<tr style="height:48px"><td>${i+1}</td><td>${esc(s.tc)}</td><td>${esc(s.ad)}</td><td style="font-size:8.5px">${esc(s.adres)}</td><td>${esc(s.tel)}</td><td>${esc(s.uni)}</td><td>${esc(s.fakulte)}</td><td>${esc(s.bolum)}</td><td>${esc(s.sinif)}</td><td>${esc(s.oda)}</td><td>${esc(s.yatak)}</td><td>${f(s.ucret)}</td><td>${f(s.depozito)}</td></tr>`);
+  const rows=L.map((s,i)=>`<tr style="height:48px"><td>${i+1}</td><td>${esc(s.tc)}</td><td>${esc(s.ad)}</td><td style="font-size:8.5px">${esc(s.adres)}</td><td>${esc(s.tel)}</td><td>${esc(s.uni)}</td><td>${esc(s.fakulte)}</td><td>${esc(s.bolum)}</td><td>${esc(s.sinif)}</td><td>${esc(s.oda)}</td><td>${esc(s.yatak)}</td><td>${f(ucretOf(s))}</td><td>${f(s.depozito)}</td></tr>`);
   /* Satırların gerçek yüksekliğini ölç: uzun adresli satırlar uzar. Sayfaya sığmayan
      satır bir sonraki sayfaya geçer; her sayfanın altında en az 40px boşluk kalır. */
   const pr=$("pr");pr.innerHTML=pg("L",top+rows.join("")+"</table>");

@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "Bilgisayarda sayfa artık ekranın tamamını kullanıyor: öğrenci listesi yan yana kartlar, yoklama çizelgesi tam genişlikte, menüde dört çeşit yan yana. Telefon görünümü aynı."
+  "releaseNotes": "Ücret ay ay tutuluyor: Tablo'daki ücret sütunu seçili ayındır, kayıt defteri çıktısına o ayın ücreti yazılır. Eksikler her ay ücreti 0 ya da boş olanları gösterir (onay yalnız o ay için). Depozito eksik sayılmaz. Gün sonu raporunun üstünde fare tekerleği sayfayı kaydırıyor."
 }
