@@ -330,7 +330,8 @@ const libs={};function lib(u){return libs[u]||(libs[u]=new Promise((ok,no)=>{con
 function vYok(){const L=monthList(),n=dim(Y,M),ms=mStart(),me=mEnd();
   const IZ=S.izin.filter(z=>z.bas<=me&&z.bit>=ms).sort((a,b)=>a.bas.localeCompare(b.bas));
   const nm=id=>(S.students.find(s=>s.id===id)||{}).ad||"?";
-  return`<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><h2 style="margin:0">Yoklama çizelgesi</h2><button class="btn ghost" id="gsbB">📋 GSB giriş listesi</button></div>
+  return`<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><h2 style="margin:0">Yoklama çizelgesi</h2><button class="btn ghost" id="gsbB">📋 GSB'ye girilecek izinliler listesi</button></div>
+  <p class="muted" style="margin:0 0 8px;font-size:13px">GSB e-sistemine yoklamayı girerken kullanın: ayın her günü için o gün izinli (YOK) olanları, yeni gelenleri ve ayrılanları tek listede gösterir. Listede adı olmayan herkes VAR.</p>
   <div class="seg" style="margin-bottom:6px"><button data-ym="v" class="${yMode==="v"?"on":""}">Dokununca: VAR ⇄ YOK</button><button data-ym="g" class="${yMode==="g"?"on":""}">Dokununca: Yeni geldi (G)</button></div>
   <p class="muted" style="margin:0 0 8px">${yMode==="v"?"Bir güne dokunun: VAR ise YOK olur, YOK ise VAR'a döner. G yazan güne dokunursanız öğrenci o gün gelmiş sayılır ve o günden itibaren VAR olur. <b>VAR yazan birine G koymak</b> için üstten <b>Yeni geldi (G)</b>'yi seçin.":"<b>Öğrencinin yurda geldiği güne dokunun.</b> O günden önceki günler G (yeni gelen, henüz gelmedi; raporda sayılmaz) olur, o gün ve sonrası VAR olur. Örn. 3 Aralık'ta geldiyse 3'e dokunun. Yanlış yaptıysanız GSB giriş gününe dokunun, G kalkar. Bitince üstten VAR ⇄ YOK'a dönün."}</p>
   <div class="gridw"><table class="yk"><thead><tr><th>Adı Soyadı</th>${Array.from({length:n},(_,i)=>`<th>${i+1}<br><small>${GUN[wd(Y,M,i+1)].slice(0,2)}</small></th>`).join("")}</tr></thead>
@@ -390,7 +391,7 @@ function openGsb(){const R=gsbText(),onlyCh=!!openGsb.only;const R2=onlyCh?R.fil
   const line=r=>`<div class="gday"><div class="gh"><b>${r.d} ${AY[M-1]} ${GUN[wd(Y,M,r.d)]}</b><span>Kayıtlı ${r.sm.k} · Hazır ${r.sm.v} · İzinli ${r.sm.y}</span></div>
     ${r.yok.length?`<div><span class="tg y">YOK</span> ${r.yok.map(esc).join(", ")}</div>`:`<div class="muted">Herkes VAR</div>`}
     ${r.gel.length?`<div><span class="tg g">YENİ GELDİ</span> ${r.gel.map(esc).join(", ")}</div>`:""}${r.git.length?`<div><span class="tg s">AYRILDI</span> ${r.git.map(esc).join(", ")}</div>`:""}</div>`;
-  openDlg(`<h2>GSB giriş listesi · ${AY[M-1]} ${Y}</h2><p class="muted" style="margin:0 0 8px">GSB e-sistemine yoklamayı girerken gün gün bakın: listede olmayan herkes VAR. Yeni gelen ve ayrılanlar da yazıyor.</p>
+  openDlg(`<h2>GSB'ye girilecek izinliler · ${AY[M-1]} ${Y}</h2><p class="muted" style="margin:0 0 8px">GSB e-sistemine yoklamayı girerken gün gün bakın: listede olmayan herkes VAR. Yeni gelen ve ayrılanlar da yazıyor.</p>
   <label class="chk" style="min-height:36px"><input type="checkbox" id="gOnly" ${onlyCh?"checked":""} style="width:auto;min-height:0"> Sadece YOK / yeni gelen / ayrılan olan günler</label>
   <div style="max-height:55vh;overflow:auto">${R2.map(line).join("")||'<p class="muted">Gösterilecek gün yok.</p>'}</div>
   <div class="row" style="margin-top:12px"><button class="btn" id="gCp">Listeyi kopyala</button><button class="btn ghost" id="gCl">Kapat</button></div>`);
@@ -715,10 +716,10 @@ function pBook(d){const D=KDEF[d],L=kMonth(d),H=D.nosira?D.F.map(f=>f[1]):["Sır
   const total=Math.max(D.rows,Math.ceil(rows.length/D.rows)*D.rows);for(let i=rows.length;i<total;i++)rows.push(`<tr style="height:${D.rh}px">${H.map((x,j)=>`<td>${j===0&&!D.nosira?i+1:""}</td>`).join("")}</tr>`);
   return chunk(rows,D.rows).map((p,i,a)=>pg("L",`<table style="font-size:10px"><tr><td colspan="${H.length}" style="font-size:16px;font-weight:bold;height:40px">${D.pt}</td></tr><tr style="height:46px">${H.map(x=>`<th>${x}</th>`).join("")}</tr>${p.join("")}</table>${i===a.length-1?D.extra||"":""}`))}
 
-function vDef(){return vAyBasi()+vKay()+`<div class="card"><h2>${AY[M-1]} ${Y} defterleri</h2>${BOOKS.map(b=>`<label class="chk"><input type="checkbox" data-b="${b[0]}" ${pick.has(b[0])?"checked":""}> ${b[1]}</label>`).join("")}
+function vDef(){return vKay()+`<div class="card"><h2>${AY[M-1]} ${Y} defterleri</h2>${BOOKS.map(b=>`<label class="chk"><input type="checkbox" data-b="${b[0]}" ${pick.has(b[0])?"checked":""}> ${b[1]}</label>`).join("")}
   <div class="row" style="margin-top:10px"><button class="btn" id="pdf">PDF indir</button><span class="muted" id="pp"></span></div>
   <p class="muted">PDF'i açıp telefonunuzdan ya da bilgisayardan doğrudan yazıcıya gönderebilirsiniz.</p></div><div class="prev" id="prev"></div>`}
-bind.defterler=()=>{bind.aybasi();bind.kayit();document.querySelectorAll("[data-b]").forEach(c=>c.onchange=()=>{c.checked?pick.add(c.dataset.b):pick.delete(c.dataset.b);preview()});$("pdf").onclick=makePdf;preview()};
+bind.defterler=()=>{bind.kayit();document.querySelectorAll("[data-b]").forEach(c=>c.onchange=()=>{c.checked?pick.add(c.dataset.b):pick.delete(c.dataset.b);preview()});$("pdf").onclick=makePdf;preview()};
 function preview(){const box=$("prev");if(!box)return;const wide=innerWidth>=1000,W=wide?Math.min(Math.max((box.clientWidth-14)/Math.max(1,Math.floor(box.clientWidth/574)),540),900):Math.min(box.clientWidth||340,820);
   box.innerHTML=pages().map(h=>{const L=h.includes('pg L'),w=L?1123:794,hh=L?794:1123,s=W/w;return`<div class="pw" style="width:${W}px;height:${Math.round(hh*s)}px"><div style="transform:scale(${s});transform-origin:0 0">${h}</div></div>`}).join("")||'<p class="muted">Defter seçin.</p>'}
 async function makePdf(){const b=$("pdf"),st=$("pp");if(!S.dl){st.textContent="Bu görünümde dosya indirilemiyor; sayfayı claude.ai'de açın.";return}
