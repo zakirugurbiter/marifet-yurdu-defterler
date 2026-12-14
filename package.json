@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "Defterler sekmesine Ziyaretçi, Disiplin ve Denetim kayıtları eklendi. Ziyaretçi ve görevli telefona/ekrana imza atabiliyor; imza çıktıda o satıra basılıyor. Ziyaretçide tek dokunuşla 'Çıkış yaptı'. Kayıtlar o ayın çıktısına yazılır, kalan satırlar elle doldurmak için boş kalır."
+  "releaseNotes": "🔔 Bildirimler: her ayın 28'inde sabah 09:00 ve akşam 20:00 'GSB e-sistemine yoklama girişlerini yaptın mı?' hatırlatması. 'Yaptım' deyince o ayın kalanı susar. Kendi hatırlatmalarınızı ekleyip değiştirebilirsiniz."
 }

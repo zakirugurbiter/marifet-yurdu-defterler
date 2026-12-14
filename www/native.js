@@ -58,7 +58,7 @@
       students: Object.entries(store.students).map(function (e) { return Object.assign({ id: e[0] }, e[1]); }),
       izinler: Object.entries(store.izinler).map(function (e) { return Object.assign({ id: e[0] }, e[1]); }),
       kayitlar: Object.entries(store.kayitlar || {}).map(function (e) { return Object.assign({ id: e[0] }, e[1]); }),
-      menus: store.menus, settings: (store.app || {}).settings || null, savedAt: new Date().toISOString()
+      menus: store.menus, settings: (store.app || {}).settings || null, hatirlat: (store.app || {}).hatirlat || null, savedAt: new Date().toISOString()
     };
     var data = JSON.stringify(out);
     try { await FS.writeFile({ path: DIR + "/otomatik-yedek.json", data: data, directory: "DOCUMENTS", encoding: "utf8", recursive: true }); }
@@ -119,7 +119,7 @@
       students: Object.entries(store.students).map(function (e) { return Object.assign({ id: e[0] }, e[1]); }),
       izinler: Object.entries(store.izinler).map(function (e) { return Object.assign({ id: e[0] }, e[1]); }),
       kayitlar: Object.entries(store.kayitlar || {}).map(function (e) { return Object.assign({ id: e[0] }, e[1]); }),
-      menus: store.menus, settings: (store.app || {}).settings || null, savedAt: store.__savedAt || new Date().toISOString()
+      menus: store.menus, settings: (store.app || {}).settings || null, hatirlat: (store.app || {}).hatirlat || null, savedAt: store.__savedAt || new Date().toISOString()
     };
   }
   function importData(j) {
@@ -128,6 +128,7 @@
     (j.students || []).forEach(function (x) { var o = Object.assign({}, x); delete o.id; st.students[x.id] = o; });
     (j.izinler || []).forEach(function (x, i) { var o = Object.assign({}, x); delete o.id; st.izinler[x.id || ("r" + i)] = o; });
     if (j.settings) st.app.settings = j.settings;
+    if (j.hatirlat) st.app.hatirlat = j.hatirlat;
     st.__savedAt = j.savedAt || new Date().toISOString();
     store = st;
     persistNow();
@@ -418,6 +419,43 @@
     window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
   }
 
+
+  /* ---------------- hatırlatma bildirimleri (Android) ----------------
+     Önümüzdeki 12 ayın hatırlatmaları tek tek kurulur; "Yaptım" denen ayın kalanları atlanır.
+     Uygulama her açıldığında ve hatırlatmalar değiştiğinde yeniden kurulur. */
+  var remTimer = null, remLast = null;
+  function p2(n) { return String(n).padStart(2, "0"); }
+  window.__schedRem = function (H) {
+    remLast = H || remLast; if (!Notif || !remLast) return;
+    clearTimeout(remTimer);
+    remTimer = setTimeout(async function () {
+      try {
+        var H = remLast, now = new Date(), out = [];
+        var pend = await Notif.getPending();
+        var old = (pend.notifications || []).filter(function (n) { return n.id >= 5000 && n.id < 6000; }).map(function (n) { return { id: n.id }; });
+        if (old.length) await Notif.cancel({ notifications: old });
+        (H.list || []).forEach(function (r) {
+          if (!r.aktif || !r.metin) return;
+          var hm = String(r.saat || "09:00").split(":"), days = r.gun === "her" ? 60 : 12;
+          for (var i = 0; i < days; i++) {
+            var y, m, d;
+            if (r.gun === "her") { var t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i); y = t.getFullYear(); m = t.getMonth() + 1; d = t.getDate(); }
+            else { var t2 = new Date(now.getFullYear(), now.getMonth() + i, 1); y = t2.getFullYear(); m = t2.getMonth() + 1; var last = new Date(y, m, 0).getDate(); d = r.gun === "son" ? last : Math.min(+r.gun || 1, last); }
+            var at = new Date(y, m - 1, d, +hm[0] || 0, +hm[1] || 0);
+            if (at <= now) continue;
+            var key = r.gun === "her" ? y + "-" + p2(m) + "-" + p2(d) : y + "-" + p2(m);
+            if (((H.done || {})[key] || []).indexOf(r.metin) >= 0) continue;
+            out.push({ at: at, body: r.metin });
+          }
+        });
+        out.sort(function (a, b) { return a.at - b.at; });
+        out = out.slice(0, 200).map(function (x, i) {
+          return { id: 5000 + i, title: "Marifet Yurdu Defterler", body: x.body, schedule: { at: x.at, allowWhileIdle: true }, smallIcon: "ic_stat_notify", extra: { hat: 1 } };
+        });
+        if (out.length) await Notif.schedule({ notifications: out });
+      } catch (e) { console.warn("hatırlatma kurulamadı", e); }
+    }, 800);
+  };
   document.addEventListener("DOMContentLoaded", function () {
     var h = document.querySelector("h1");
     if (h) { h.textContent = ""; var im = document.createElement("img"); im.src = "logo.png"; im.alt = ""; h.append(im, document.createTextNode("Marifet Yurdu Defterler")); }
@@ -428,13 +466,13 @@
       try {
         Notif.requestPermissions();
         Notif.addListener("localNotificationActionPerformed", function (e) {
-          var u = e && e.notification && e.notification.extra && e.notification.extra.url; if (u) openUrl(u);
+          var u = e && e.notification && e.notification.extra && e.notification.extra.url; if (u) openUrl(u); if (e && e.notification && e.notification.extra && e.notification.extra.hat) setTimeout(function () { window.__openBell && window.__openBell(); }, 600);
         });
       } catch (e) {}
     }
     if (AppP) {
       AppP.addListener("pause", function () { persistNow(); backupNow(); ghPush(false); });
-      AppP.addListener("resume", function () { checkUpdate(false); if (!ghDirty) ghPull(false); });
+      AppP.addListener("resume", function () { window.__schedRem(null); checkUpdate(false); if (!ghDirty) ghPull(false); });
       AppP.addListener("backButton", function () {
         var d = document.getElementById("dlg");
         if (d && d.classList.contains("open")) d.classList.remove("open");

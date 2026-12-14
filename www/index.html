@@ -73,6 +73,7 @@ table.yk{border-collapse:collapse;font-size:12.5px}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--blue2);border-radius:12px;padding:4px;margin-bottom:12px}.seg button{border:0;background:none;min-height:44px;border-radius:9px;font-weight:600;cursor:pointer}.seg button.on{background:var(--card);color:var(--blue);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .gs td,.gs th{font-weight:600}
 .kt{border-collapse:collapse;font-size:14px}.kt th,.kt td{border:1px solid var(--line);padding:0;text-align:left}.kt th{padding:6px 8px;font-size:12.5px;color:var(--mute);white-space:nowrap;background:var(--card)}.kt td:first-child,.kt th:first-child{position:sticky;left:0;z-index:1;background:var(--card);min-width:170px}.kt input{border:0;border-radius:0;min-height:40px;padding:6px 8px;font-size:14px;background:transparent;width:100%}.kt td.warn{background:#ffe7c2}.kt td.warn input{color:#6b3b00}.kt td .btn{min-height:38px;margin:2px 4px}
+.bdg{display:inline-block;min-width:20px;height:20px;line-height:20px;border-radius:10px;background:#e5484d;color:#fff;font-size:12px;text-align:center;padding:0 5px;margin-left:4px}
 .undo{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}.undo button{border:0;border-radius:10px;min-height:40px;padding:0 14px;background:rgba(255,255,255,.18);color:#fff;font-weight:600;cursor:pointer}.undo button:disabled{opacity:.4;cursor:default}
 .kr{display:flex;gap:8px;align-items:stretch;margin-bottom:8px}.kr .st{margin:0}
 .sigw{display:flex;gap:8px;align-items:flex-end}.sig{flex:1;height:150px;min-width:0;border:1.5px dashed var(--line);border-radius:10px;background:#fff;touch-action:none;cursor:crosshair}
@@ -110,7 +111,7 @@ table.yk{border-collapse:collapse;font-size:12.5px}
   <div class="top"><h1>Yurt Defterleri</h1>
     <div class="mon"><button id="mPrev" aria-label="Önceki ay">‹</button><b id="mLbl">—</b><button id="mNext" aria-label="Sonraki ay">›</button></div></div>
   <div class="stats" id="stats"></div>
-  <div class="undo"><button id="unB" disabled aria-label="Geri al">↶ Geri al</button><button id="reB" disabled aria-label="İleri al">İleri al ↷</button></div>
+  <div class="undo"><button id="bell" style="margin-right:auto" aria-label="Bildirimler">🔔 Bildirimler <span id="bellN" class="bdg" style="display:none"></span></button><button id="unB" disabled aria-label="Geri al">↶ Geri al</button><button id="reB" disabled aria-label="İleri al">İleri al ↷</button></div>
 </div></header>
 <div class="wrap" id="main"><p class="muted">Yükleniyor…</p></div>
 <nav id="nav"></nav>
@@ -122,7 +123,7 @@ table.yk{border-collapse:collapse;font-size:12.5px}
 const AY=["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
 const GUN=["Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi","Pazar"];
 const DEF_SET={kapasite:66,nobet:[{saat:"08.00",ad:"",unvan:""},{saat:"16.00",ad:"",unvan:""},{saat:"24.00",ad:"",unvan:""}],imza:{sorumlu:"",temsilci:"",asci:"",mudur:""}};
-const S={students:[],izin:[],kay:[],menus:{},settings:DEF_SET,db:null,dl:null,loaded:false,stale:false,err:""};
+const S={students:[],izin:[],kay:[],hat:{list:[],done:{}},menus:{},settings:DEF_SET,db:null,dl:null,loaded:false,stale:false,err:""};
 const now=new Date();let Y=now.getFullYear(),M=now.getMonth()+1;
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -160,6 +161,7 @@ async function connect(){
   db.collection("izinler").onSnapshot(q=>{S.izin=q.docs.map(d=>({...d.data(),id:d.id}));soon()},fail);
   db.collection("menus").onSnapshot(q=>{const m={};q.docs.forEach(d=>m[d.id]=d.data());S.menus=m;if(view!=="menu")soon()},fail);
   db.collection("kayitlar").onSnapshot(q=>{S.kay=q.docs.map(d=>({...d.data(),id:d.id}));soon()},fail);
+  db.doc("app/hatirlat").onSnapshot(d=>{S.hat=d.exists?{list:[],done:{},...d.data()}:DEF_HAT;bellBtn();try{window.__schedRem&&window.__schedRem(S.hat)}catch(e){}},fail);
   db.doc("app/settings").onSnapshot(d=>{S.settings=d.exists?{...DEF_SET,...d.data()}:DEF_SET;if(view!=="ayarlar")soon()},fail);
 }
 /* ---------- Geri al / İleri al ----------
@@ -170,7 +172,7 @@ const snapOf=(c,id)=>{const cl=o=>o?JSON.parse(JSON.stringify(o)):null;
   if(c==="students"){const s=S.students.find(x=>x.id===id);if(!s)return null;const o=cl(s);delete o.id;return o}
   if(c==="izinler"){const z=S.izin.find(x=>x.id===id);if(!z)return null;const o=cl(z);delete o.id;return o}
   if(c==="kayitlar"){const k=(S.kay||[]).find(x=>x.id===id);if(!k)return null;const o=cl(k);delete o.id;return o}
-  if(c==="menus")return cl(S.menus[id]);if(c==="app")return id==="settings"&&S.settings!==DEF_SET?cl(S.settings):null;return null};
+  if(c==="menus")return cl(S.menus[id]);if(c==="app"){if(id==="hatirlat")return S.hat!==DEF_HAT?cl(S.hat):null;return id==="settings"&&S.settings!==DEF_SET?cl(S.settings):null}return null};
 function recDb(raw){
   const rec=(c,id,after)=>{if(UNDO.busy||!UNDO.cur)return;if(!UNDO.cur.ops.some(o=>o.c===c&&o.id===id))UNDO.cur.ops.push({c,id,before:snapOf(c,id),after:null});
     UNDO.cur.ops.find(o=>o.c===c&&o.id===id).after=after?JSON.parse(JSON.stringify(after)):null};
@@ -446,6 +448,46 @@ async function menuImport(f,defMeal){const nm=f.name.toLowerCase();let T;
   if(!cnt[meal]){meal=cnt.k?"k":"a"}
   render();toast(lbl+": "+msg+" yüklendi");return lbl+": "+msg+" yüklendi."}
 
+/* ---------- Bildirimler / hatırlatmalar ----------
+   app/hatirlat: {list:[{id,metin,gun,saat,aktif}], done:{"2026-12":[metin], "2026-12-14":[metin]}}
+   gun: 1–31, "son" (ayın son günü) ya da "her" (her gün). Ay içinde "Yaptım" denince o metnin o ayki kalan hatırlatmaları susar. */
+const GSB_MSG="GSB e-sistemine yoklama girişlerini yaptın mı?";
+const DEF_HAT={list:[{id:"h1",metin:GSB_MSG,gun:28,saat:"09:00",aktif:true},{id:"h2",metin:GSB_MSG,gun:28,saat:"20:00",aktif:true}],done:{}};
+const hDay=(r,y,m)=>r.gun==="her"?null:r.gun==="son"?dim(y,m):Math.min(+r.gun||1,dim(y,m));
+const hKey=(r,dt)=>r.gun==="her"?iso(dt.getFullYear(),dt.getMonth()+1,dt.getDate()):iso(dt.getFullYear(),dt.getMonth()+1,1).slice(0,7);
+const hDone=(r,dt)=>((S.hat.done||{})[hKey(r,dt)]||[]).includes(r.metin);
+function hDue(){const n=new Date(),y=n.getFullYear(),m=n.getMonth()+1,out=[];
+  for(const r of (S.hat.list||[])){if(!r.aktif||!r.metin)continue;const d=r.gun==="her"?n.getDate():hDay(r,y,m);const [hh,mm]=(r.saat||"09:00").split(":").map(Number);
+    const at=new Date(y,m-1,d,hh,mm);if(at<=n&&!hDone(r,n)&&!out.some(x=>x.metin===r.metin))out.push(r)}return out}
+function bellBtn(){const b=$("bellN");if(!b)return;const k=hDue().length;b.textContent=k?k:"";b.style.display=k?"":"none"}
+async function hSave(h,msg,lb){return save(()=>S.db.doc("app/hatirlat").set(h),msg,lb||"Hatırlatmalar")}
+function openBell(){const due=hDue(),L=(S.hat.list||[]).map(r=>({...r}));
+  const G=`<option value="her">Her gün</option><option value="son">Ayın son günü</option>`+Array.from({length:31},(_,i)=>`<option value="${i+1}">Ayın ${i+1}. günü</option>`).join("");
+  const row=(r,i)=>`<div class="card hr" data-i="${i}" style="margin:0 0 8px;padding:10px"><label>Hatırlatma metni</label><input class="hm" value="${esc(r.metin)}">
+    <div class="grid2" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)"><div><label>Ne zaman</label><select class="hg">${G.replace(`value="${r.gun}"`,`value="${r.gun}" selected`)}</select></div><div><label>Saat</label><input class="hs" type="time" value="${esc(r.saat||"09:00")}"></div></div>
+    <div class="row" style="margin-top:6px"><label class="chk" style="min-height:36px;flex:1"><input type="checkbox" class="ha" ${r.aktif?"checked":""} style="width:auto;min-height:0"> Açık</label><button class="btn ghost" data-hd="${i}">Sil</button></div></div>`;
+  const web=!window.__NATIVE;
+  openDlg(`<h2>Bildirimler</h2>
+  ${due.length?due.map(r=>`<div class="note" style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><span style="flex:1">🔔 <b>${esc(r.metin)}</b></span><button class="btn" data-hy="${esc(r.id)}">Yaptım</button></div>`).join(""):`<p class="muted" style="margin:0 0 10px">Şu an bekleyen hatırlatma yok.</p>`}
+  <h2 style="margin-top:14px">Hatırlatmalarım</h2><div id="hl">${L.map(row).join("")}</div>
+  <button class="btn ghost" id="hAdd" style="width:100%">+ Yeni hatırlatma</button>
+  <p class="muted" style="margin:8px 0 0">${web?"Telefon bildirimi Android uygulamasında gelir, uygulama kapalıyken de. Bilgisayarda bu sayfa açıkken zamanı gelince bildirim çıkar; üstteki 🔔 düğmesinde de görünür.":"Bildirim uygulama kapalıyken de gelir. \"Yaptım\" derseniz o ayın kalan hatırlatmaları (örn. akşamki) gelmez; gelecek ay yine hatırlatılır."}</p>
+  ${web&&"Notification" in window&&Notification.permission==="default"?`<button class="btn ghost" id="hPerm" style="width:100%;margin-top:8px">Bu bilgisayarda bildirim izni ver</button>`:""}
+  <div class="row" style="margin-top:14px"><button class="btn" id="hSv">Kaydet</button><button class="btn ghost" id="hCl">Kapat</button></div>`);
+  const read=()=>[...document.querySelectorAll(".hr")].map((e,i)=>({id:L[i].id,metin:e.querySelector(".hm").value.trim(),gun:(v=>v==="her"||v==="son"?v:+v)(e.querySelector(".hg").value),saat:e.querySelector(".hs").value||"09:00",aktif:e.querySelector(".ha").checked}));
+  const redraw=()=>{$("hl").innerHTML=L.map(row).join("");document.querySelectorAll("[data-hd]").forEach(b=>b.onclick=()=>{L.splice(0,L.length,...read());L.splice(+b.dataset.hd,1);redraw()})};redraw();
+  $("hAdd").onclick=()=>{L.splice(0,L.length,...read());L.push({id:"h"+Date.now().toString(36),metin:"",gun:28,saat:"09:00",aktif:true});redraw();const e=[...document.querySelectorAll(".hm")].pop();e.focus()};
+  $("hCl").onclick=closeDlg;
+  const pb=$("hPerm");if(pb)pb.onclick=async()=>{try{await Notification.requestPermission()}catch(e){}pb.remove()};
+  $("hSv").onclick=async()=>{const list=read().filter(r=>r.metin);if(await hSave({...S.hat,list},"Hatırlatmalar kaydedildi"))closeDlg()};
+  document.querySelectorAll("[data-hy]").forEach(b=>b.onclick=async()=>{const r=S.hat.list.find(x=>x.id===b.dataset.hy);if(!r)return;const k=hKey(r,new Date()),done={...(S.hat.done||{})};
+    done[k]=[...new Set([...(done[k]||[]),r.metin])];for(const x of Object.keys(done))if(x<iso(new Date().getFullYear()-1,1,1))delete done[x];
+    if(await hSave({...S.hat,done},"Tamam, bu ay için kapatıldı",r.metin+" · yapıldı"))closeDlg()})}
+window.__openBell=openBell;
+/* Bilgisayarda/web'de: sayfa açıkken her dakika bak, yeni bir hatırlatmanın vakti geldiyse bildirim göster */
+let hSeen=null;setInterval(()=>{bellBtn();const due=hDue().map(r=>r.id);if(hSeen===null){hSeen=new Set(due);return}
+  for(const r of hDue())if(!hSeen.has(r.id)){hSeen.add(r.id);toast("🔔 "+r.metin);if(!window.__NATIVE&&"Notification" in window&&Notification.permission==="granted")try{new Notification("Marifet Yurdu Defterler",{body:r.metin})}catch(e){}}},60000);
+
 /* ---------- Ayarlar ---------- */
 function vAyar(){const s=S.settings;return`<div class="card"><h2>Kurum</h2><label for="kap">Kurum kapasitesi</label><input id="kap" inputmode="numeric" value="${esc(s.kapasite)}"></div>
   <div class="card"><h2>Nöbet sırası</h2><p class="muted" style="margin:0">Her saatte nöbeti bir sonraki kişi teslim alır; her ay yalnız tarihler değişir.</p>
@@ -458,7 +500,7 @@ function vAyar(){const s=S.settings;return`<div class="card"><h2>Kurum</h2><labe
 bind.ayarlar=()=>{$("as").onclick=()=>{const o={kapasite:+$("kap").value||0,nobet:[0,1,2].map(i=>({saat:$("ns"+i).value.trim(),ad:$("na"+i).value.trim().toLocaleUpperCase("tr"),unvan:$("nu"+i).value.trim().toLocaleUpperCase("tr")})),
     imza:Object.fromEntries(["sorumlu","temsilci","asci","mudur"].map(k=>[k,$("im_"+k).value.trim()]))};save(()=>S.db.doc("app/settings").set(o),"Ayarlar kaydedildi")};
   $("bk").onclick=async()=>{if(!S.dl){toast("Bu görünümde dosya indirilemiyor");return}
-    try{await S.dl.save({filename:"yurt-yedek-"+today()+".json",data:JSON.stringify({students:S.students,izinler:S.izin,menus:S.menus,kayitlar:S.kay||[],settings:S.settings},null,1)})}catch(e){if(e.code!=="declined")toast("İndirilemedi: "+e.code)}};
+    try{await S.dl.save({filename:"yurt-yedek-"+today()+".json",data:JSON.stringify({students:S.students,izinler:S.izin,menus:S.menus,kayitlar:S.kay||[],hatirlat:S.hat,settings:S.settings},null,1)})}catch(e){if(e.code!=="declined")toast("İndirilemedi: "+e.code)}};
   $("rs").onclick=()=>$("rf").click();
   $("rf").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("rm").textContent="Yükleniyor…";
     try{const j=JSON.parse(await f.text());if(!Array.isArray(j.students))throw 0;let n=0;
@@ -466,6 +508,7 @@ bind.ayarlar=()=>{$("as").onclick=()=>{const o={kapasite:+$("kap").value||0,nobe
         for(const z of j.izinler||[]){const o={...z};delete o.id;await S.db.collection("izinler").doc(z.id||("r"+n)).set(o);n++}
         for(const x of j.kayitlar||[]){const o={...x};delete o.id;await S.db.collection("kayitlar").doc(x.id).set(o);n++}
         for(const [k,v] of Object.entries(j.menus||{})){await S.db.collection("menus").doc(k).set(v);n++}
+        if(j.hatirlat)await S.db.doc("app/hatirlat").set(j.hatirlat);
         if(j.settings)await S.db.doc("app/settings").set(j.settings)});
       $("rm").textContent=ok?`${j.students.length} öğrenci, ${(j.izinler||[]).length} izin ve ${Object.keys(j.menus||{}).length} aylık menü yüklendi.`:"Yüklenemedi."}
     catch(err){$("rm").textContent="Bu dosya bir yedek dosyası değil."}}};
@@ -614,7 +657,7 @@ async function makePdf(){const b=$("pdf"),st=$("pp");if(!S.dl){st.textContent="B
 /* ---------- başlat ---------- */
 $("mPrev").onclick=()=>{M--;if(!M){M=12;Y--}render()};$("mNext").onclick=()=>{M++;if(M>12){M=1;Y++}render()};
 addEventListener("hashchange",route);
-$("unB").onclick=undo;$("reB").onclick=redo;
+$("bell").onclick=()=>openBell();$("unB").onclick=undo;$("reB").onclick=redo;
 addEventListener("keydown",e=>{const k=e.key.toLowerCase(),m=e.ctrlKey||e.metaKey;if(!m)return;
   const t=e.target,typing=t&&(t.tagName==="INPUT"||t.tagName==="TEXTAREA"||t.isContentEditable)&&t.type!=="checkbox";
   if(typing)return; /* yazı yazarken Ctrl+Z yazıyı geri alır */
