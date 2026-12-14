@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "Menü yükleme: başlık aranmıyor; ilk sütunu tarih olan her satır alınır, gün adı kendiliğinden yazılır. Dosya Menü ekranında seçili sekmeye (kahvaltı / akşam yemeği) yüklenir."
+  "releaseNotes": "Geri al / İleri al: üstteki düğmeler ya da Ctrl+Z / Ctrl+Y ile yoklama, izin, öğrenci, menü ve ayar değişiklikleri geri alınır. Ayarlar > GitHub'a otomatik yedek > Önceki bir hale dön: son yedeklerin saatleri listelenir, istenen ana dönülür."
 }

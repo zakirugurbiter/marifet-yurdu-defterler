@@ -70,6 +70,7 @@ table.yk{border-collapse:collapse;font-size:12.5px}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--blue2);border-radius:12px;padding:4px;margin-bottom:12px}.seg button{border:0;background:none;min-height:44px;border-radius:9px;font-weight:600;cursor:pointer}.seg button.on{background:var(--card);color:var(--blue);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .gs td,.gs th{font-weight:600}
 .kt{border-collapse:collapse;font-size:14px}.kt th,.kt td{border:1px solid var(--line);padding:0;text-align:left}.kt th{padding:6px 8px;font-size:12.5px;color:var(--mute);white-space:nowrap;background:var(--card)}.kt td:first-child,.kt th:first-child{position:sticky;left:0;z-index:1;background:var(--card);min-width:170px}.kt input{border:0;border-radius:0;min-height:40px;padding:6px 8px;font-size:14px;background:transparent;width:100%}.kt td.warn{background:#ffe7c2}.kt td.warn input{color:#6b3b00}.kt td .btn{min-height:38px;margin:2px 4px}
+.undo{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}.undo button{border:0;border-radius:10px;min-height:40px;padding:0 14px;background:rgba(255,255,255,.18);color:#fff;font-weight:600;cursor:pointer}.undo button:disabled{opacity:.4;cursor:default}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px}
 .chk input{width:22px;height:22px;min-height:0}
 .dlg{position:fixed;inset:0;background:rgba(5,12,24,.5);display:none;align-items:flex-end;justify-content:center;z-index:20}
@@ -98,6 +99,7 @@ table.yk{border-collapse:collapse;font-size:12.5px}
   <div class="top"><h1>Yurt Defterleri</h1>
     <div class="mon"><button id="mPrev" aria-label="Önceki ay">‹</button><b id="mLbl">—</b><button id="mNext" aria-label="Sonraki ay">›</button></div></div>
   <div class="stats" id="stats"></div>
+  <div class="undo"><button id="unB" disabled aria-label="Geri al">↶ Geri al</button><button id="reB" disabled aria-label="İleri al">İleri al ↷</button></div>
 </div></header>
 <div class="wrap" id="main"><p class="muted">Yükleniyor…</p></div>
 <nav id="nav"></nav>
@@ -141,15 +143,41 @@ async function connect(){
   let db=null;try{db=await window.claude?.use?.("db")}catch(e){}
   try{S.dl=await window.claude?.use?.("downloads")}catch(e){S.dl=null}
   if(!db){clearTimeout(timer);S.err="Veritabanına bağlanılamadı. Kaydetme bu görünümde çalışmaz.";S.loaded=true;render();return}
-  S.db=db;const done=()=>{clearTimeout(timer);S.loaded=true;S.stale=false};
+  S.db=recDb(db);const done=()=>{clearTimeout(timer);S.loaded=true;S.stale=false};
   const fail=e=>{S.err="Veri bağlantısı kesildi ("+(e&&e.code||"hata")+"). Sayfayı daha sonra açın.";render()};
   db.collection("students").onSnapshot(q=>{S.students=q.docs.map(d=>({...d.data(),id:d.id}));if(!q.metadata.fromCache)done();soon()},fail);
   db.collection("izinler").onSnapshot(q=>{S.izin=q.docs.map(d=>({...d.data(),id:d.id}));soon()},fail);
   db.collection("menus").onSnapshot(q=>{const m={};q.docs.forEach(d=>m[d.id]=d.data());S.menus=m;if(view!=="menu")soon()},fail);
   db.doc("app/settings").onSnapshot(d=>{S.settings=d.exists?{...DEF_SET,...d.data()}:DEF_SET;if(view!=="ayarlar")soon()},fail);
 }
-async function save(fn,ok){if(!S.db){toast("Kaydedilemedi: veritabanı yok");return false}
-  try{await fn();if(ok)toast(ok);return true}catch(e){toast("Kaydedilemedi: "+(e&&e.code||e));return false}}
+/* ---------- Geri al / İleri al ----------
+   Her kullanıcı işlemi (save) bir grup olarak kaydedilir: değişen her belgenin önceki ve sonraki hali.
+   Geri al önceki halleri, İleri al sonraki halleri yazar. Geçmiş bu oturumda tutulur. */
+const UNDO={u:[],r:[],cur:null,busy:false};
+const snapOf=(c,id)=>{const cl=o=>o?JSON.parse(JSON.stringify(o)):null;
+  if(c==="students"){const s=S.students.find(x=>x.id===id);if(!s)return null;const o=cl(s);delete o.id;return o}
+  if(c==="izinler"){const z=S.izin.find(x=>x.id===id);if(!z)return null;const o=cl(z);delete o.id;return o}
+  if(c==="menus")return cl(S.menus[id]);if(c==="app")return id==="settings"&&S.settings!==DEF_SET?cl(S.settings):null;return null};
+function recDb(raw){
+  const rec=(c,id,after)=>{if(UNDO.busy||!UNDO.cur)return;if(!UNDO.cur.ops.some(o=>o.c===c&&o.id===id))UNDO.cur.ops.push({c,id,before:snapOf(c,id),after:null});
+    UNDO.cur.ops.find(o=>o.c===c&&o.id===id).after=after?JSON.parse(JSON.stringify(after)):null};
+  const wrapDoc=(c,ref)=>({id:ref.id,path:ref.path,get:()=>ref.get(),onSnapshot:(a,b)=>ref.onSnapshot(a,b),update:d=>ref.update(d),
+    set:async d=>{rec(c,ref.id,d);return ref.set(d)},delete:async()=>{rec(c,ref.id,null);return ref.delete()}});
+  const wrapCol=c=>{const rc=raw.collection(c);return{path:rc.path,where:(...a)=>rc.where(...a),orderBy:(...a)=>rc.orderBy(...a),limit:n=>rc.limit(n),get:()=>rc.get(),
+    onSnapshot:(a,b)=>rc.onSnapshot(a,b),doc:id=>wrapDoc(c,rc.doc(id)),add:async d=>{const r=wrapDoc(c,rc.doc());await r.set(d);return r}}};
+  return{collection:wrapCol,doc:p=>{const [c,id]=p.split("/");return wrapDoc(c,raw.doc(p))},raw}}
+async function applyOps(ops,which){UNDO.busy=true;try{for(const o of ops){const v=o[which],ref=S.db.raw.doc(o.c+"/"+o.id);if(v==null)await ref.delete();else await ref.set(v);if(o.c==="menus")S.menus[o.id]=v||{}}}finally{UNDO.busy=false;soon()}}
+async function undo(){const g=UNDO.u.pop();if(!g){toast("Geri alınacak bir şey yok");return}
+  try{await applyOps([...g.ops].reverse(),"before");UNDO.r.push(g);toast("Geri alındı: "+g.label)}catch(e){UNDO.u.push(g);toast("Geri alınamadı")}undoBtns()}
+async function redo(){const g=UNDO.r.pop();if(!g){toast("İleri alınacak bir şey yok");return}
+  try{await applyOps(g.ops,"after");UNDO.u.push(g);toast("İleri alındı: "+g.label)}catch(e){UNDO.r.push(g);toast("İleri alınamadı")}undoBtns()}
+function undoBtns(){const a=$("unB"),b=$("reB");if(a){a.disabled=!UNDO.u.length;a.title=UNDO.u.length?"Geri al: "+UNDO.u[UNDO.u.length-1].label+" (Ctrl+Z)":"Geri al (Ctrl+Z)"}
+  if(b){b.disabled=!UNDO.r.length;b.title=UNDO.r.length?"İleri al: "+UNDO.r[UNDO.r.length-1].label+" (Ctrl+Y)":"İleri al (Ctrl+Y)"}}
+window.__clearUndo=()=>{UNDO.u=[];UNDO.r=[];undoBtns()};
+async function save(fn,ok,label){if(!S.db){toast("Kaydedilemedi: veritabanı yok");return false}
+  const outer=!UNDO.cur;if(outer)UNDO.cur={label:(label||ok||"Değişiklik").replace(/\s+/g," ").slice(0,70),ops:[]};
+  try{await fn();if(ok)toast(ok);return true}catch(e){toast("Kaydedilemedi: "+(e&&e.code||e));return false}
+  finally{if(outer){const g=UNDO.cur;UNDO.cur=null;if(g.ops.length){UNDO.u.push(g);if(UNDO.u.length>100)UNDO.u.shift();UNDO.r=[]}undoBtns()}}}
 
 /* ---------- görünüm ---------- */
 const TABS=[["ogrenciler","Öğrenciler",'<path d="M16 19v-1a4 4 0 0 0-8 0v1M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 19v-1a3 3 0 0 0-2-2.8M17 5.2a3 3 0 0 1 0 5.6"/>'],
@@ -205,7 +233,7 @@ function vOgr(){
   ${rows.map(s=>{const bad=new Set(issues(s));return`<tr><td><input id="c_${esc(s.id)}_ad" data-id="${esc(s.id)}" data-f="ad" value="${esc(s.ad)}" aria-label="Adı Soyadı"></td>${KD.map(([f,l])=>`<td class="${bad.has(f)?"warn":""}"><input id="c_${esc(s.id)}_${f}" data-id="${esc(s.id)}" data-f="${f}" value="${esc(s[f]??"")}" aria-label="${esc(s.ad)} ${l}"${NUMF.has(f)?' inputmode="numeric"':""}></td>`).join("")}${ogMode==="eksik"?`<td><button class="btn" data-onay="${esc(s.id)}">Onayla</button></td>`:""}</tr>`}).join("")}</tbody></table></div>`}
 async function cellSave(e){const s=S.students.find(x=>x.id===e.dataset.id);if(!s)return;const f=e.dataset.f;let v=e.value.trim();
   if(NUMF.has(f))v=v===""?null:(+v.replace(/[^\d]/g,"")||0);else if(f==="ad")v=v.toLocaleUpperCase("tr");
-  if((s[f]??"")===(v??""))return;const o={...s,[f]:v};delete o.id;await save(()=>S.db.collection("students").doc(s.id).set(o),"Kaydedildi")}
+  if((s[f]??"")===(v??""))return;const o={...s,[f]:v};delete o.id;await save(()=>S.db.collection("students").doc(s.id).set(o),"Kaydedildi",s.ad+" · "+(KD.find(x=>x[0]===f)?.[1]||"Ad"))}
 bind.ogrenciler=()=>{const sr=$("srch");if(sr)sr.oninput=e=>{q=e.target.value;render()};$("add").onclick=()=>edit(null);$("imp").onclick=impDlg;
   document.querySelectorAll("[data-og]").forEach(b=>b.onclick=()=>{ogMode=b.dataset.og;render()});
   const ge=$("goEks");if(ge)ge.onclick=e=>{e.preventDefault();ogMode="eksik";render()};
@@ -287,13 +315,13 @@ bind.yoklama=()=>{
     if(await save(()=>S.db.collection("izinler").add({sid,bas:b,bit:e,not:$("in").value.trim()}),"İzin kaydedildi"));};
   document.querySelectorAll("[data-z]").forEach(b=>b.onclick=()=>save(()=>S.db.collection("izinler").doc(b.dataset.z).delete(),"İzin silindi"));
   document.querySelectorAll("td.c").forEach(td=>td.onclick=()=>toggle(td.dataset.s,+td.dataset.d))};
-async function toggle(sid,d){const x=iso(Y,M,d),cov=S.izin.filter(z=>z.sid===sid&&z.bas<=x&&z.bit>=x),st=S.students.find(s=>s.id===sid);
+async function toggle(sid,d){const nmx=(S.students.find(s=>s.id===sid)||{}).ad||"";const x=iso(Y,M,d),cov=S.izin.filter(z=>z.sid===sid&&z.bas<=x&&z.bit>=x),st=S.students.find(s=>s.id===sid);
   if(st&&code(st,d)==="G"){const o={...st,gelis:x};delete o.id;await save(()=>S.db.collection("students").doc(sid).set(o),st.ad+" "+d+" "+AY[M-1]+"'da geldi; o günden itibaren VAR");return}
   const prev=y=>{const t=new Date(+y.slice(0,4),+y.slice(5,7)-1,+y.slice(8)+0);t.setDate(t.getDate()-1);return iso(t.getFullYear(),t.getMonth()+1,t.getDate())};
   const next=y=>{const t=new Date(+y.slice(0,4),+y.slice(5,7)-1,+y.slice(8));t.setDate(t.getDate()+1);return iso(t.getFullYear(),t.getMonth()+1,t.getDate())};
-  if(!cov.length){await save(()=>S.db.collection("izinler").add({sid,bas:x,bit:x,not:""}),d+" "+AY[M-1]+" YOK");return}
+  if(!cov.length){await save(()=>S.db.collection("izinler").add({sid,bas:x,bit:x,not:""}),d+" "+AY[M-1]+" YOK",nmx+" "+d+" "+AY[M-1]+" YOK");return}
   await save(async()=>{for(const z of cov){const c=S.db.collection("izinler");await c.doc(z.id).delete();
-    if(z.bas<x)await c.add({sid,bas:z.bas,bit:prev(x),not:z.not||""});if(z.bit>x)await c.add({sid,bas:next(x),bit:z.bit,not:z.not||""})}},d+" "+AY[M-1]+" VAR")}
+    if(z.bas<x)await c.add({sid,bas:z.bas,bit:prev(x),not:z.not||""});if(z.bit>x)await c.add({sid,bas:next(x),bit:z.bit,not:z.not||""})}},d+" "+AY[M-1]+" VAR",nmx+" "+d+" "+AY[M-1]+" VAR")}
 
 /* ---------- Menü ---------- */
 let mTimer=null,mDraft=null,meal="k";
@@ -308,7 +336,7 @@ function vMenu(){const n=dim(Y,M),m=S.menus[mKey()]||{},cnt=meal==="k"?4:3;mDraf
 bind.menu=()=>{document.querySelectorAll("[data-meal]").forEach(b=>b.onclick=()=>{meal=b.dataset.meal;render()});
   document.querySelectorAll(".mdl input").forEach(e=>e.oninput=()=>{const d=e.dataset.d;mDraft[d]=mDraft[d]||{k:["","","",""],a:["","",""]};
     mDraft[d][meal]=mDraft[d][meal]||[];mDraft[d][meal][+e.dataset.j]=e.value;$("ms").textContent="Kaydediliyor…";clearTimeout(mTimer);const k=mKey(),body=JSON.parse(JSON.stringify(mDraft));
-    mTimer=setTimeout(async()=>{if(await save(()=>S.db.collection("menus").doc(k).set(body)))$("ms").textContent="Kaydedildi"},900)});
+    const lb="Menü "+e.dataset.d+" "+AY[M-1]+" "+(meal==="k"?"kahvaltı":"akşam");mTimer=setTimeout(async()=>{if(await save(()=>S.db.collection("menus").doc(k).set(body),"",lb))$("ms").textContent="Kaydedildi"},900)});
   $("mc").onclick=async()=>{const py=M===1?Y-1:Y,pm=M===1?12:M-1,src=S.menus[`${py}-${p2(pm)}`];if(!src){toast("Geçen ayın menüsü yok");return}
     const body={};for(let d=1;d<=dim(Y,M);d++)if(src[d])body[d]=src[d];if(await save(()=>S.db.collection("menus").doc(mKey()).set(body),"Kopyalandı; değiştirmek istediklerinizi düzenleyin")){S.menus[mKey()]=body;render()}};
   $("mx").onclick=()=>$("mf").click();
@@ -489,6 +517,11 @@ async function makePdf(){const b=$("pdf"),st=$("pp");if(!S.dl){st.textContent="B
 /* ---------- başlat ---------- */
 $("mPrev").onclick=()=>{M--;if(!M){M=12;Y--}render()};$("mNext").onclick=()=>{M++;if(M>12){M=1;Y++}render()};
 addEventListener("hashchange",route);
+$("unB").onclick=undo;$("reB").onclick=redo;
+addEventListener("keydown",e=>{const k=e.key.toLowerCase(),m=e.ctrlKey||e.metaKey;if(!m)return;
+  const t=e.target,typing=t&&(t.tagName==="INPUT"||t.tagName==="TEXTAREA"||t.isContentEditable)&&t.type!=="checkbox";
+  if(typing)return; /* yazı yazarken Ctrl+Z yazıyı geri alır */
+  if(k==="z"&&!e.shiftKey){e.preventDefault();undo()}else if(k==="y"||(k==="z"&&e.shiftKey)){e.preventDefault();redo()}});
 let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>view==="defterler"&&preview(),200)});
 route();connect();
 }

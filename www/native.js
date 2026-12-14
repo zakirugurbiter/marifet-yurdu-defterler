@@ -194,6 +194,20 @@
       return false;
     } catch (e) { await setState("GitHub'a ulaşılamadı: " + (e.message || "bağlantı yok")); return false; }
   }
+  async function ghHistory() {
+    var r = await fetch("https://api.github.com/repos/" + gh.repo + "/commits?path=" + encodeURIComponent(gh.path) + "&per_page=40&t=" + Date.now(), { headers: ghHead(false), cache: "no-store" });
+    if (!r.ok) throw new Error(ghErr(r));
+    return (await r.json()).map(function (c) { return { sha: c.sha, date: c.commit && c.commit.author && c.commit.author.date, msg: c.commit && c.commit.message }; });
+  }
+  async function ghAt(sha) {
+    var r = await fetch(ghUrl() + "?ref=" + sha + "&t=" + Date.now(), { headers: ghHead(true), cache: "no-store" });
+    if (!r.ok) throw new Error(ghErr(r));
+    return await r.json();
+  }
+  function ago(d) {
+    var m = Math.round((Date.now() - new Date(d).getTime()) / 60000);
+    if (m < 1) return "az önce"; if (m < 60) return m + " dk önce"; var h = Math.round(m / 60); if (h < 24) return h + " saat önce"; return Math.round(h / 24) + " gün önce";
+  }
   ready = ready.then(ghLoadCfg).then(function () { return gh.token ? ghPull(false) : false; });
 
   /* ---------------- dosya kaydet + paylaş ---------------- */
@@ -305,7 +319,7 @@
       '<p class="muted" style="margin:0 0 6px">Her değişiklik bu cihaza hemen, birkaç saniye sonra da GitHub\'daki <b>gizli</b> depoya kaydedilir. Telefonda ve bilgisayarda aynı bilgilerle bağlanınca ikisi de aynı verileri kullanır.</p>' +
       '<label for="ghr">Gizli depo</label><input id="ghr" autocomplete="off" autocapitalize="off" spellcheck="false">' +
       '<label for="ght">GitHub erişim anahtarı (token)</label><input id="ght" type="password" autocomplete="off" placeholder="github_pat_…">' +
-      '<div class="row" style="margin-top:10px"><button class="btn" id="ghsave">Kaydet ve bağla</button><button class="btn ghost" id="ghnow">Şimdi yedekle</button><button class="btn ghost" id="ghget">GitHub\'dan geri yükle</button></div>' +
+      '<div class="row" style="margin-top:10px"><button class="btn" id="ghsave">Kaydet ve bağla</button><button class="btn ghost" id="ghnow">Şimdi yedekle</button><button class="btn ghost" id="ghget">GitHub\'dan geri yükle</button><button class="btn ghost" id="ghhist">Önceki bir hale dön</button></div>' +
       '<p class="muted" id="ghs" style="margin-top:8px"></p><div id="ghc"></div></div>' +
       '<div class="card"><h2>Uygulama</h2><p class="muted" id="appv" style="margin:0 0 10px"></p><div class="row"><button class="btn ghost" id="nchk">Güncellemeleri kontrol et</button></div></div>';
     box.querySelector("#ghr").value = gh.repo;
@@ -345,6 +359,35 @@
       else { await ghPush(true); }
     };
     box.querySelector("#ghnow").onclick = function () { if (!gh.token) { showToast("Önce bağlanın"); return; } ghPush(true); };
+    box.querySelector("#ghhist").onclick = async function () {
+      if (!gh.token) { showToast("Önce bağlanın"); return; }
+      var c = box.querySelector("#ghc"); c.innerHTML = '<p class="muted">GitHub geçmişi yükleniyor…</p>';
+      try {
+        if (ghDirty) await ghPush(true);
+        var list = await ghHistory();
+        if (!list.length) { c.innerHTML = '<p class="muted">GitHub\'da henüz geçmiş yok.</p>'; return; }
+        c.innerHTML = '<div class="note" style="margin-top:8px"><b>Hangi ana dönülsün?</b> Her satır bir otomatik yedek. Seçtiğiniz andaki veriler geri yüklenir; şimdiki hali de geçmişte kalır, isterseniz ona da dönebilirsiniz.<div id="ghlist" style="margin-top:8px;max-height:320px;overflow:auto"></div><div class="row" style="margin-top:8px"><button class="btn ghost" id="ghcl">Kapat</button></div></div>';
+        var L = c.querySelector("#ghlist");
+        list.forEach(function (it, i) {
+          var row = document.createElement("div"); row.className = "izr";
+          var t = document.createElement("span"); var d = new Date(it.date);
+          t.textContent = d.toLocaleDateString("tr-TR") + " " + d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) + " · " + ago(it.date) + (i === 0 ? " (şimdiki)" : "");
+          var b = document.createElement("button"); b.className = "btn ghost"; b.textContent = i === 0 ? "Şimdiki" : "Bu hale dön"; b.disabled = i === 0;
+          b.onclick = async function () {
+            b.disabled = true; b.textContent = "Yükleniyor…";
+            try {
+              var j = await ghAt(it.sha);
+              if (!j || !Array.isArray(j.students)) throw new Error("Bu yedek okunamadı.");
+              j.savedAt = new Date().toISOString(); importData(j); ghDirty = true; await ghPush(true);
+              if (window.__clearUndo) window.__clearUndo();
+              c.innerHTML = ""; showToast(d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) + " haline dönüldü");
+            } catch (e) { b.disabled = false; b.textContent = "Bu hale dön"; showToast(e.message || "Geri yüklenemedi"); }
+          };
+          row.append(t, b); L.appendChild(row);
+        });
+        c.querySelector("#ghcl").onclick = function () { c.innerHTML = ""; };
+      } catch (e) { c.innerHTML = ""; await setState(e.message || "GitHub geçmişi alınamadı."); showToast("GitHub geçmişi alınamadı"); }
+    };
     box.querySelector("#ghget").onclick = async function () {
       if (!gh.token) { showToast("Önce bağlanın"); return; }
       var c = box.querySelector("#ghc");
