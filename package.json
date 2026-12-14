@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.9.1",
+  "version": "1.10.0",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "Telefon ve bilgisayar aynı anda (ya da biri internetsizken) değişiklik yaparsa artık hiçbir değişiklik kaybolmaz; GitHub'da birleştirilir. GitHub anahtarının süresi dolarsa ya da uzun süre yedeklenemezse ekranın üstünde kırmızı uyarı çıkar."
+  "releaseNotes": "Yoklamada 'Yeni geldi (G)' modu; GSB giriş listesi; toplu izin (tatil/bayram); Defterler'de Ay başı işleri; öğrenci kartında geçmiş; ücret sonraki aylara devreder (0 devretmez); izin silme ve Geri al/İleri al için onay."
 }

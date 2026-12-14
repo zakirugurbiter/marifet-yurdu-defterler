@@ -63,6 +63,7 @@ table.yk{border-collapse:collapse;font-size:12.5px}
 .yk th:first-child,.yk td:first-child{position:sticky;left:0;background:var(--card);text-align:left;padding:0 8px;min-width:150px;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:1}
 .yk td.c{cursor:pointer;color:#fff;font-weight:700}
 .cV{background:var(--var)}.cY{background:var(--yok)}.cG{background:var(--gel)}.cS{background:transparent;color:var(--mute)!important}
+.gday{border-bottom:1px solid var(--line);padding:8px 0;font-size:14px;line-height:1.55}.gday .gh{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.gday .gh span{color:var(--mute);font-size:13px}.tg{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;margin-right:4px}.tg.y{background:#fde2e1;color:#a4161a}.tg.g{background:#fff1c2;color:#7a5600}.tg.s{background:#e5e7eb;color:#374151}
 .izr{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 0}
 .izr:last-child{border:0}
 .x{background:none;border:0;color:var(--yok);font-size:22px;min-width:44px;min-height:44px;cursor:pointer}
@@ -201,7 +202,7 @@ const TABS=[["ogrenciler","Öğrenciler",'<path d="M16 19v-1a4 4 0 0 0-8 0v1M12 
  ["defterler","Defterler",'<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/>'],
  ["ayarlar","Ayarlar",'<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2"/>']];
 let view="ogrenciler",q="";
-function route(){const h=location.hash.slice(1);view=TABS.some(t=>t[0]===h)?h:"ogrenciler";render()}
+function route(){closeDlg();const h=location.hash.slice(1);view=TABS.some(t=>t[0]===h)?h:"ogrenciler";render()}
 function render(){
   $("mLbl").textContent=AY[M-1]+" "+Y;
   $("nav").innerHTML=TABS.map(t=>`<a href="#${t[0]}" class="${t[0]===view?"on":""}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${t[2]}</svg>${t[1]}</a>`).join("");
@@ -230,7 +231,11 @@ const KD=[["tc","T.C. Kimlik No",120],["tel","Telefon",120],["adres","Adres",260
 const NUMF=new Set(["ucret","depozito"]);
 /* Ücret ay ay tutulur: ucretAy["2026-11"]; o ay girilmemişse standart ücret (s.ucret) kullanılır.
    Eksik kontrolü: ücret her ay ayrı (o ay onaylanmadıysa 0/boş = eksik); depozito sayılmaz; diğer bilgiler bir kez onaylanır. */
-const ucretOf=(s,k=mKey())=>(s.ucretAy&&s.ucretAy[k]!=null)?s.ucretAy[k]:s.ucret;
+/* Ücret kaynağı: o aya yazılan → yoksa önceki aylarda yazılan son 0'dan büyük tutar (devreder) → yoksa standart ücret.
+   0 (alınmadı) devretmez; sonraki ay kendi tutarına bakılır. */
+const ucretSrc=(s,k=mKey())=>{const A=s.ucretAy||{};if(A[k]!=null)return[A[k],"ay"];
+  const prev=Object.keys(A).filter(x=>x<k&&Number(A[x])>0).sort().pop();if(prev)return[A[prev],"devir",prev];return[s.ucret,"standart"]};
+const ucretOf=(s,k=mKey())=>ucretSrc(s,k)[0];
 const emptyV=v=>v==null||String(v).trim()==="";
 const feeIssue=s=>!(s.ucretOnay||{})[mKey()]&&(emptyV(ucretOf(s))||Number(ucretOf(s))===0);
 const issues=s=>[...(s.onay?[]:KD.filter(([f])=>f!=="ucret"&&f!=="depozito"&&emptyV(s[f])).map(x=>x[0])),...(feeIssue(s)?["ucret"]:[])];
@@ -249,9 +254,9 @@ function vOgr(){
   <p class="muted" style="margin-top:12px">${AY[M-1]} ayında en az bir gün yurtta olan öğrenciler listelenir. Ayrılan öğrenci kaybolmaz; geçmiş aylarda görünmeye devam eder.</p>`;
   const rows=ogMode==="eksik"?eks:L;
   const info=ogMode==="eksik"
-    ?(eks.length?`<div class="note"><b>${AY[M-1]} ${Y}</b> için eksikler. Ücret her ay ayrı kontrol edilir: bu ay alınan ücreti yazın; bu ay ücret alınmadıysa ya da öğrenci ücretsizse <b>Onayla</b>'ya basın (yalnız bu ay için geçerli). Depozito eksik sayılmaz. Başka ayın eksikleri için üstten ayı değiştirin.</div><div class="row" style="margin-bottom:10px"><button class="btn ghost" id="onayAll">Hepsini olduğu gibi onayla</button></div>`
+    ?(eks.length?`<div class="note"><b>${AY[M-1]} ${Y}</b> için eksikler. Bir ay yazdığınız ücret sonraki aylara kendiliğinden geçer; her ay yeniden yazmazsınız. Burada yalnız ücreti hiç girilmemiş (yeni gelen) ya da bu ay 0 olan öğrenciler çıkar. Bu ay ücret alınmadıysa 0 yazın; o ay eksik görünür ama sonraki aya 0 geçmez. Ücretsiz kalan öğrenci için <b>Onayla</b>'ya basın (yalnız bu ay için). Depozito eksik sayılmaz. Başka ayın eksikleri için üstten ayı değiştirin.</div><div class="row" style="margin-bottom:10px"><button class="btn ghost" id="onayAll">Hepsini olduğu gibi onayla</button></div>`
       :`<div class="card"><b>Eksik bilgi yok.</b><p class="muted" style="margin:4px 0 0">${AY[M-1]} ayındaki bütün öğrencilerin ücreti ve kayıt defteri bilgileri dolu ya da onaylı.</p></div>`)
-    :`<input id="srch" placeholder="Ad, oda veya TC ara" value="${esc(q)}" style="margin-bottom:10px"><p class="muted" style="margin:0 0 8px">Hücreye dokunup değiştirin; hücreden çıkınca kaydedilir. Bu bilgiler kayıt defteri çıktısına aynen gelir. Ücret sütunu yalnız ${AY[M-1]} ayınındır; diğer aylar için üstten ayı değiştirin. Turuncu: boş ya da 0.</p>`;
+    :`<input id="srch" placeholder="Ad, oda veya TC ara" value="${esc(q)}" style="margin-bottom:10px"><p class="muted" style="margin:0 0 8px">Hücreye dokunup değiştirin; hücreden çıkınca kaydedilir. Bu bilgiler kayıt defteri çıktısına aynen gelir. Ücret sütunu ${AY[M-1]} ayınındır; yazdığınız tutar sonraki aylara da geçer (o aylarda ayrıca değiştirebilirsiniz). Turuncu: boş ya da 0.</p>`;
   if(!rows.length)return seg+top+info;
   if(ogMode==="eksik")return seg+top+info+`<div class="list">${rows.map(s=>`<div class="card" style="margin:0"><b>${esc(s.ad)}</b><span class="muted" style="font-size:13px"> · Oda ${esc(s.oda||"?")}</span>
     <div class="grid2">${issues(s).map(f=>{const c=KD.find(x=>x[0]===f);return`<div><label for="c_${esc(s.id)}_${f}">${labOf(f,c[1])}${NUMF.has(f)&&!emptyV(valOf(s,f))&&Number(valOf(s,f))===0?" (şu an 0)":" (boş)"}</label><input class="ek" id="c_${esc(s.id)}_${f}" data-id="${esc(s.id)}" data-f="${f}" value="${esc(valOf(s,f)??"")}"${NUMF.has(f)?' inputmode="numeric"':""} style="background:#fff4e0;color:#3b2a00"></div>`}).join("")}</div>
@@ -274,11 +279,12 @@ const FLD=[["ad","Adı Soyadı"],["tc","T.C. Kimlik No"],["tel","Telefon"],["adr
 function openDlg(h){$("sheet").innerHTML=h;$("dlg").classList.add("open")}
 function closeDlg(){$("dlg").classList.remove("open")}
 $("dlg").onclick=e=>{if(e.target.id==="dlg")closeDlg()};
+addEventListener("keydown",e=>{if(e.key==="Escape"&&$("dlg").classList.contains("open"))closeDlg()});
 function edit(s){const n=!s;s=s||{kayit:today()};
   openDlg(`<h2>${n?"Yeni öğrenci":esc(s.ad)}</h2>
   ${n?"":`<div class="card" style="background:var(--blue2)"><b>Öğrenci ayrıldı mı?</b><div class="row" style="margin-top:6px"><input type="date" id="qa" value="${esc(s.ayrilis||today())}" style="flex:1"><button class="btn red" id="qab">Ayrıldı olarak kaydet</button></div></div>`}
   <div class="grid2">${FLD.map(f=>`<div${f[0]==="adres"?' style="grid-column:1/-1"':""}><label for="f_${f[0]}">${f[1]}</label><input id="f_${f[0]}" type="${f[2]||"text"}" value="${esc(s[f[0]]??"")}" ${f[0]==="ucret"||f[0]==="depozito"?'inputmode="numeric"':""}></div>`).join("")}</div>
-  <div class="row" style="margin-top:14px"><button class="btn" id="sv">Kaydet</button><button class="btn ghost" id="cl">Vazgeç</button>${n?"":'<button class="btn ghost" id="dl" style="margin-left:auto">Sil</button>'}</div><div id="cf"></div>`);
+  <div class="row" style="margin-top:14px"><button class="btn" id="sv">Kaydet</button><button class="btn ghost" id="cl">Vazgeç</button>${n?"":'<button class="btn ghost" id="dl" style="margin-left:auto">Sil</button>'}</div><div id="cf"></div>${n?"":stHist(s)}`);
   $("cl").onclick=closeDlg;
   $("sv").onclick=async()=>{const o={...s};FLD.forEach(f=>{let v=$("f_"+f[0]).value.trim();if(f[0]==="ucret"||f[0]==="depozito")v=v===""?null:+v.replace(/\D/g,"");if(f[2]==="date")v=v||null;o[f[0]]=v});
     if(!o.ad||!o.kayit){toast("Ad ve giriş tarihi gerekli");return}
@@ -324,7 +330,9 @@ const libs={};function lib(u){return libs[u]||(libs[u]=new Promise((ok,no)=>{con
 function vYok(){const L=monthList(),n=dim(Y,M),ms=mStart(),me=mEnd();
   const IZ=S.izin.filter(z=>z.bas<=me&&z.bit>=ms).sort((a,b)=>a.bas.localeCompare(b.bas));
   const nm=id=>(S.students.find(s=>s.id===id)||{}).ad||"?";
-  return`<div class="card"><h2>Yoklama çizelgesi</h2><p class="muted" style="margin:0 0 8px">VAR güne dokununca YOK olur, tekrar dokununca VAR'a döner. <b>G</b> (yeni gelen) güne dokunursanız öğrenci o gün yurda gelmiş sayılır: o günden itibaren VAR olur ve gün sonu raporuna eklenir. K.SİLİNEN ayrılış tarihinden gelir.</p>
+  return`<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><h2 style="margin:0">Yoklama çizelgesi</h2><button class="btn ghost" id="gsbB">📋 GSB giriş listesi</button></div>
+  <div class="seg" style="margin-bottom:6px"><button data-ym="v" class="${yMode==="v"?"on":""}">Dokununca: VAR ⇄ YOK</button><button data-ym="g" class="${yMode==="g"?"on":""}">Dokununca: Yeni geldi (G)</button></div>
+  <p class="muted" style="margin:0 0 8px">${yMode==="v"?"Bir güne dokunun: VAR ise YOK olur, YOK ise VAR'a döner. G yazan güne dokunursanız öğrenci o gün gelmiş sayılır ve o günden itibaren VAR olur. <b>VAR yazan birine G koymak</b> için üstten <b>Yeni geldi (G)</b>'yi seçin.":"<b>Öğrencinin yurda geldiği güne dokunun.</b> O günden önceki günler G (yeni gelen, henüz gelmedi; raporda sayılmaz) olur, o gün ve sonrası VAR olur. Örn. 3 Aralık'ta geldiyse 3'e dokunun. Yanlış yaptıysanız GSB giriş gününe dokunun, G kalkar. Bitince üstten VAR ⇄ YOK'a dönün."}</p>
   <div class="gridw"><table class="yk"><thead><tr><th>Adı Soyadı</th>${Array.from({length:n},(_,i)=>`<th>${i+1}<br><small>${GUN[wd(Y,M,i+1)].slice(0,2)}</small></th>`).join("")}</tr></thead>
   <tbody>${L.map(s=>`<tr><td>${esc(s.ad)}</td>${Array.from({length:n},(_,i)=>{const c=code(s,i+1);return`<td class="${c!=="S"?"c ":""}c${c}" data-s="${esc(s.id)}" data-d="${i+1}">${c==="S"?"–":c==="G"?"G":c==="Y"?"Y":"V"}</td>`}).join("")}</tr>`).join("")}</tbody></table></div>
   <p class="muted" style="margin-top:8px">V = VAR · Y = YOK · G = yeni gelen, henüz yurda gelmedi (raporda sayılmaz) · – = kaydı silinen</p></div>
@@ -333,17 +341,29 @@ function vYok(){const L=monthList(),n=dim(Y,M),ms=mStart(),me=mEnd();
   ${(()=>{const cap=+S.settings.kapasite||0,sm=Array.from({length:n},(_,i)=>daySum(L,i+1));return[["Kapasite",()=>cap],["Kayıtlı",i=>sm[i].k],["Hazır bulunan",i=>sm[i].v],["İzinli",i=>sm[i].y],["Boş yatak",i=>cap-sm[i].k]].map(r=>`<tr><td>${r[0]}</td>${sm.map((x,i)=>`<td>${r[1](i)}</td>`).join("")}</tr>`).join("")})()}
   </tbody></table></div></div>
   <div class="card"><h2>İzin ekle</h2><p class="muted" style="margin:0 0 4px">Seçtiğiniz tarihler arası (iki gün dahil) yoklamada YOK yazılır.</p>
-  <label for="is">Öğrenci</label><select id="is"><option value="">Seçin…</option>${L.map(s=>`<option value="${esc(s.id)}">${esc(s.ad)}</option>`).join("")}</select>
+  <label for="is">Öğrenci</label><select id="is"><option value="">Seçin…</option><option value="*">— Herkes (toplu izin: tatil, bayram) —</option>${L.map(s=>`<option value="${esc(s.id)}">${esc(s.ad)}</option>`).join("")}</select>
   <div class="grid2"><div><label for="ib">Başlangıç</label><input type="date" id="ib" value="${esc(defD())}"></div><div><label for="ie">Bitiş</label><input type="date" id="ie" value="${esc(defD())}"></div></div>
-  <label for="in">Açıklama (isteğe bağlı)</label><input id="in" placeholder="Örn. ailesinin yanına gitti">
+  <div id="iex" hidden><p class="muted" style="margin:8px 0 4px">İzne çıkmayan (yurtta kalan) öğrencilerin işaretini kaldırın.</p><div style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 10px">${L.filter(s=>!s.ayrilis||s.ayrilis>mStart()).map(s=>`<label class="chk" style="min-height:38px"><input type="checkbox" class="ixc" value="${esc(s.id)}" checked style="width:auto;min-height:0"> ${esc(s.ad)}</label>`).join("")}</div></div>
+  <label for="in">Açıklama (isteğe bağlı)</label><input id="in" placeholder="Örn. ailesinin yanına gitti / yarıyıl tatili">
   <div class="row" style="margin-top:10px"><button class="btn" id="ia">İzni kaydet</button></div></div>
-  <div class="card"><h2>${AY[M-1]} izinleri</h2>${IZ.map(z=>`<div class="izr"><span><b>${esc(nm(z.sid))}</b><br><span class="muted">${trd(z.bas)} – ${trd(z.bit)}${z.not?" · "+esc(z.not):""}</span></span><button class="x" data-z="${esc(z.id)}" aria-label="İzni sil">×</button></div>`).join("")||'<p class="muted">Bu ay izin yok.</p>'}</div>`}
+  <div class="card"><h2>${AY[M-1]} izinleri</h2>${(()=>{const seen=new Set();return IZ.map(z=>{if(z.grp){if(seen.has(z.grp))return"";seen.add(z.grp);const g=IZ.filter(x=>x.grp===z.grp);return`<div class="izr"><span><b>Toplu izin · ${g.length} öğrenci</b><br><span class="muted">${trd(z.bas)} – ${trd(z.bit)}${z.not?" · "+esc(z.not):""}</span></span><button class="x" data-zg="${esc(z.grp)}" aria-label="Toplu izni sil">×</button></div>`}
+    return`<div class="izr"><span><b>${esc(nm(z.sid))}</b><br><span class="muted">${trd(z.bas)} – ${trd(z.bit)}${z.not?" · "+esc(z.not):""}</span></span><button class="x" data-z="${esc(z.id)}" aria-label="İzni sil">×</button></div>`}).join("")})()||'<p class="muted">Bu ay izin yok.</p>'}</div>`}
 bind.yoklama=()=>{
-  $("ia").onclick=async()=>{const sid=$("is").value,b=$("ib").value,e=$("ie").value;if(!sid||!b||!e){toast("Öğrenci ve tarihleri seçin");return}
+  $("gsbB").onclick=openGsb;
+  document.querySelectorAll("[data-ym]").forEach(b=>b.onclick=()=>{yMode=b.dataset.ym;render()});
+  $("is").onchange=e=>{$("iex").hidden=e.target.value!=="*"};
+  $("ia").onclick=async()=>{const sid=$("is").value,b=$("ib").value,e=$("ie").value,nt=$("in").value.trim();if(!sid||!b||!e){toast("Öğrenci ve tarihleri seçin");return}
     if(e<b){toast("Bitiş, başlangıçtan önce olamaz");return}
-    if(await save(()=>S.db.collection("izinler").add({sid,bas:b,bit:e,not:$("in").value.trim()}),"İzin kaydedildi"));};
-  document.querySelectorAll("[data-z]").forEach(b=>b.onclick=()=>save(()=>S.db.collection("izinler").doc(b.dataset.z).delete(),"İzin silindi"));
-  document.querySelectorAll("td.c").forEach(td=>td.onclick=()=>toggle(td.dataset.s,+td.dataset.d))};
+    if(sid==="*"){const ids=[...document.querySelectorAll(".ixc:checked")].map(c=>c.value);if(!ids.length){toast("Hiç öğrenci seçilmedi");return}
+      const grp="g"+Date.now().toString(36);
+      await save(async()=>{for(const id of ids)await S.db.collection("izinler").add({sid:id,bas:b,bit:e,not:nt,grp})},ids.length+" öğrenciye izin girildi","Toplu izin "+trd(b)+"–"+trd(e)+" ("+ids.length+")");return}
+    await save(()=>S.db.collection("izinler").add({sid,bas:b,bit:e,not:nt}),"İzin kaydedildi")};
+  const nm=id=>(S.students.find(s=>s.id===id)||{}).ad||"?";
+  document.querySelectorAll("[data-z]").forEach(b=>b.onclick=async()=>{const z=S.izin.find(x=>x.id===b.dataset.z);if(!z)return;
+    if(await ask(`<b>${esc(nm(z.sid))}</b> öğrencisinin ${trd(z.bas)} – ${trd(z.bit)} iznini silmek istiyor musunuz? Yoklamada bu günler VAR olur.`,"İzni sil"))save(()=>S.db.collection("izinler").doc(z.id).delete(),"İzin silindi",nm(z.sid)+" izni silindi")});
+  document.querySelectorAll("[data-zg]").forEach(b=>b.onclick=async()=>{const g=S.izin.filter(x=>x.grp===b.dataset.zg);if(!g.length)return;
+    if(await ask(`${trd(g[0].bas)} – ${trd(g[0].bit)} toplu iznini (${g.length} öğrenci) silmek istiyor musunuz?`,"Toplu izni sil"))save(async()=>{for(const z of g)await S.db.collection("izinler").doc(z.id).delete()},"Toplu izin silindi","Toplu izin silindi ("+g.length+")")});
+  document.querySelectorAll("td.c").forEach(td=>td.onclick=()=>yMode==="g"?setGelis(td.dataset.s,+td.dataset.d):toggle(td.dataset.s,+td.dataset.d))};
 async function toggle(sid,d){const nmx=(S.students.find(s=>s.id===sid)||{}).ad||"";const x=iso(Y,M,d),cov=S.izin.filter(z=>z.sid===sid&&z.bas<=x&&z.bit>=x),st=S.students.find(s=>s.id===sid);
   if(st&&code(st,d)==="G"){const o={...st,gelis:x};delete o.id;await save(()=>S.db.collection("students").doc(sid).set(o),st.ad+" "+d+" "+AY[M-1]+"'da geldi; o günden itibaren VAR");return}
   const prev=y=>{const t=new Date(+y.slice(0,4),+y.slice(5,7)-1,+y.slice(8)+0);t.setDate(t.getDate()-1);return iso(t.getFullYear(),t.getMonth()+1,t.getDate())};
@@ -351,6 +371,67 @@ async function toggle(sid,d){const nmx=(S.students.find(s=>s.id===sid)||{}).ad||
   if(!cov.length){await save(()=>S.db.collection("izinler").add({sid,bas:x,bit:x,not:""}),d+" "+AY[M-1]+" YOK",nmx+" "+d+" "+AY[M-1]+" YOK");return}
   await save(async()=>{for(const z of cov){const c=S.db.collection("izinler");await c.doc(z.id).delete();
     if(z.bas<x)await c.add({sid,bas:z.bas,bit:prev(x),not:z.not||""});if(z.bit>x)await c.add({sid,bas:next(x),bit:z.bit,not:z.not||""})}},d+" "+AY[M-1]+" VAR",nmx+" "+d+" "+AY[M-1]+" VAR")}
+
+/* ---------- Onay penceresi ---------- */
+function ask(msg,ok="Evet",red=true){return new Promise(res=>{openDlg(`<h2>Emin misiniz?</h2><p style="margin:0 0 14px;line-height:1.5">${msg}</p><div class="row"><button class="btn ${red?"red":""}" id="akY">${ok}</button><button class="btn ghost" id="akN">Vazgeç</button></div>`);
+  const done=v=>{closeDlg();res(v)};$("akY").onclick=()=>done(true);$("akN").onclick=()=>done(false)})}
+/* ---------- Yoklama: G (yeni gelen) koyma ---------- */
+let yMode="v";
+async function setGelis(sid,d){const st=S.students.find(s=>s.id===sid);if(!st)return;const x=iso(Y,M,d),o={...st};delete o.id;
+  if(x<=st.kayit){if(!st.gelis){toast("Bu gün zaten GSB giriş günü; G koymak için daha sonraki bir güne dokunun");return}o.gelis=null}
+  else{if(st.kayit<mStart()&&!await ask(`<b>${esc(st.ad)}</b> GSB'ye ${trd(st.kayit)} tarihinde girilmiş. Yurda geliş tarihini <b>${trd(x)}</b> yaparsanız aradaki bütün günler (önceki aylar dahil) G (henüz gelmedi) görünür.`,"Evet, "+trd(x)+" geldi",false))return;o.gelis=x}
+  await save(()=>S.db.collection("students").doc(sid).set(o),o.gelis?`${st.ad}: ${trd(x)} öncesi G, ${trd(x)} itibarıyla VAR`:`${st.ad}: G kaldırıldı`,st.ad+" · geliş "+(o.gelis?trd(x):"kaldırıldı"))}
+/* ---------- GSB e-sistemine girilecek liste ---------- */
+function gsbText(){const L=monthList(),td=today(),last=td.slice(0,7)===mKey()?+td.slice(8):(mKey()>td.slice(0,7)?0:dim(Y,M)),out=[];
+  for(let d=1;d<=last;d++){const x=iso(Y,M,d),sm=daySum(L,d);
+    const yok=L.filter(s=>code(s,d)==="Y").map(s=>s.ad),gel=L.filter(s=>(s.gelis||s.kayit)===x).map(s=>s.ad),git=L.filter(s=>s.ayrilis===x).map(s=>s.ad);
+    out.push({d,x,sm,yok,gel,git})}return out}
+function openGsb(){const R=gsbText(),onlyCh=!!openGsb.only;const R2=onlyCh?R.filter(r=>r.yok.length||r.gel.length||r.git.length):R;
+  const line=r=>`<div class="gday"><div class="gh"><b>${r.d} ${AY[M-1]} ${GUN[wd(Y,M,r.d)]}</b><span>Kayıtlı ${r.sm.k} · Hazır ${r.sm.v} · İzinli ${r.sm.y}</span></div>
+    ${r.yok.length?`<div><span class="tg y">YOK</span> ${r.yok.map(esc).join(", ")}</div>`:`<div class="muted">Herkes VAR</div>`}
+    ${r.gel.length?`<div><span class="tg g">YENİ GELDİ</span> ${r.gel.map(esc).join(", ")}</div>`:""}${r.git.length?`<div><span class="tg s">AYRILDI</span> ${r.git.map(esc).join(", ")}</div>`:""}</div>`;
+  openDlg(`<h2>GSB giriş listesi · ${AY[M-1]} ${Y}</h2><p class="muted" style="margin:0 0 8px">GSB e-sistemine yoklamayı girerken gün gün bakın: listede olmayan herkes VAR. Yeni gelen ve ayrılanlar da yazıyor.</p>
+  <label class="chk" style="min-height:36px"><input type="checkbox" id="gOnly" ${onlyCh?"checked":""} style="width:auto;min-height:0"> Sadece YOK / yeni gelen / ayrılan olan günler</label>
+  <div style="max-height:55vh;overflow:auto">${R2.map(line).join("")||'<p class="muted">Gösterilecek gün yok.</p>'}</div>
+  <div class="row" style="margin-top:12px"><button class="btn" id="gCp">Listeyi kopyala</button><button class="btn ghost" id="gCl">Kapat</button></div>`);
+  $("gOnly").onchange=e=>{openGsb.only=e.target.checked;openGsb()};$("gCl").onclick=closeDlg;
+  $("gCp").onclick=async()=>{const t=`${AY[M-1]} ${Y} GSB yoklama listesi\n`+R2.map(r=>`${p2(r.d)}.${p2(M)}.${Y} ${GUN[wd(Y,M,r.d)]} — Kayıtlı ${r.sm.k}, Hazır ${r.sm.v}, İzinli ${r.sm.y}\n  YOK: ${r.yok.join(", ")||"-"}`+(r.gel.length?`\n  Yeni geldi: ${r.gel.join(", ")}`:"")+(r.git.length?`\n  Ayrıldı: ${r.git.join(", ")}`:"")).join("\n");
+    try{await navigator.clipboard.writeText(t);toast("Kopyalandı")}catch(e){const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy");toast("Kopyalandı")}catch(e2){toast("Kopyalanamadı")}a.remove()}}}
+/* ---------- Menüyü geçen aydan kopyala ---------- */
+const prevKey=()=>{const py=M===1?Y-1:Y,pm=M===1?12:M-1;return`${py}-${p2(pm)}`};
+async function copyPrevMenu(){const src=S.menus[prevKey()];if(!src||!Object.keys(src).length){toast("Geçen ayın menüsü yok");return false}
+  const body={};for(let d=1;d<=dim(Y,M);d++)if(src[d])body[d]=src[d];if(await save(()=>S.db.collection("menus").doc(mKey()).set(body),"Menü geçen aydan kopyalandı",AY[M-1]+" menüsü kopyalandı")){S.menus[mKey()]=body;return true}return false}
+/* ---------- Ay başı işleri ---------- */
+function vAyBasi(){const menuOk=Object.keys(S.menus[mKey()]||{}).length>0,prevOk=Object.keys(S.menus[prevKey()]||{}).length>0,eks=monthList().filter(needsCheck).length;
+  const it=(ok,t,btn)=>`<div class="izr"><span>${ok?"✅":"⬜"} ${t}</span>${btn||""}</div>`;
+  return`<div class="card"><h2>Ay başı işleri · ${AY[M-1]} ${Y}</h2>
+  ${it(menuOk,menuOk?"Bu ayın menüsü hazır":"Bu ayın menüsü yok",!menuOk&&prevOk?'<button class="btn ghost" id="abM">Geçen aydan kopyala</button>':!menuOk?'<a class="btn ghost" href="#menu" style="display:inline-flex;align-items:center;text-decoration:none">Menü yükle</a>':"")}
+  ${it(!eks,eks?`${eks} öğrencide eksik bilgi / ücret var`:"Ücret ve kayıt bilgileri tamam",eks?'<button class="btn ghost" id="abE">Eksikleri göster</button>':"")}
+  ${it(false,"Mavi dosya: bütün defterlerin PDF'i",'<button class="btn ghost" id="abP">PDF hazırla</button>')}
+  <button class="btn" id="abAll" style="width:100%;margin-top:10px">Hepsini sırayla yap</button></div>`}
+async function abPdf(){BOOKS.forEach(b=>pick.add(b[0]));render();await new Promise(r=>setTimeout(r,60));makePdf()}
+bind.aybasi=()=>{const m=$("abM");if(m)m.onclick=async()=>{if(await copyPrevMenu())render()};
+  const e=$("abE");if(e)e.onclick=()=>{ogMode="eksik";location.hash="ogrenciler"};
+  $("abP").onclick=abPdf;
+  $("abAll").onclick=async()=>{if(!Object.keys(S.menus[mKey()]||{}).length&&Object.keys(S.menus[prevKey()]||{}).length)await copyPrevMenu();
+    const eks=monthList().filter(needsCheck).length;
+    if(eks&&await ask(`${eks} öğrencide boş ya da 0 bilgi var (ücret dahil). Çıktı almadan önce doldurmak ister misiniz?`,"Önce doldurayım",false)){ogMode="eksik";location.hash="ogrenciler";return}
+    abPdf()}};
+/* ---------- Öğrenci geçmişi ---------- */
+function stHist(s){const fmt=v=>v==null||v===""?"—":Number(v).toLocaleString("tr-TR");
+  const months=[];{let [y,m]=(s.kayit||today()).slice(0,7).split("-").map(Number);const endK=(s.ayrilis||today()).slice(0,7);for(let i=0;i<36;i++){const k=`${y}-${p2(m)}`;if(k>endK)break;months.push([k,y,m]);m++;if(m>12){m=1;y++}}}
+  const fee=months.reverse().map(([k,y,m])=>{const [v,src]=ucretSrc(s,k),on=(s.ucretOnay||{})[k];return`<div class="izr"><span>${AY[m-1]} ${y}</span><span>${fmt(v)}${src==="ay"?"":src==="devir"?" <span class='muted'>(önceki aydan)</span>":" <span class='muted'>(standart)</span>"}${on?" ✓":""}</span></div>`}).join("");
+  const dayN=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5)+1;
+  const iz=S.izin.filter(z=>z.sid===s.id).sort((a,b)=>b.bas.localeCompare(a.bas));
+  const dis=(S.kay||[]).filter(k=>k.d==="dis"&&((s.tc&&k.tc===s.tc)||k.ad===s.ad));
+  const ziy=(S.kay||[]).filter(k=>k.d==="ziy"&&k.kisi===s.ad).sort((a,b)=>String(b.tarih).localeCompare(String(a.tarih)));
+  const sec=(t,h)=>`<h3 style="margin:14px 0 4px;font-size:15px">${t}</h3>${h}`;
+  return`<details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Öğrencinin geçmişi</summary>
+  ${sec("Tarihler",`<div class="izr"><span>GSB giriş</span><span>${trd(s.kayit)||"—"}</span></div><div class="izr"><span>Yurda geliş</span><span>${trd(s.gelis||s.kayit)||"—"}</span></div><div class="izr"><span>Ayrılış</span><span>${s.ayrilis?trd(s.ayrilis)+(s.ayrilisNeden?" · "+esc(s.ayrilisNeden):""):"Yurtta"}</span></div>`)}
+  ${sec("Ücretler",fee||'<p class="muted">—</p>')}
+  ${sec(`İzinler (${iz.length} kez, ${iz.reduce((a,z)=>a+dayN(z.bas,z.bit),0)} gün)`,iz.map(z=>`<div class="izr"><span>${trd(z.bas)} – ${trd(z.bit)}${z.not?" · "+esc(z.not):""}</span><span>${dayN(z.bas,z.bit)} gün</span></div>`).join("")||'<p class="muted">İzin yok.</p>')}
+  ${sec("Disiplin",dis.map(k=>`<div class="izr"><span>${trd(k.olay)} · ${esc(k.ceza||"")}</span><span class="muted">${esc((k.aciklama||"").slice(0,40))}</span></div>`).join("")||'<p class="muted">Kayıt yok.</p>')}
+  ${sec("Ziyaretçileri",ziy.map(k=>`<div class="izr"><span>${trd(k.tarih)} · ${esc(k.ad||"")}</span><span class="muted">${esc(k.sebep||"")}</span></div>`).join("")||'<p class="muted">Kayıt yok.</p>')}</details>`}
 
 /* ---------- Menü ---------- */
 let mTimer=null,mDraft=null,meal="k";
@@ -366,8 +447,7 @@ bind.menu=()=>{document.querySelectorAll("[data-meal]").forEach(b=>b.onclick=()=
   document.querySelectorAll(".mdl input").forEach(e=>e.oninput=()=>{const d=e.dataset.d;mDraft[d]=mDraft[d]||{k:["","","",""],a:["","",""]};
     mDraft[d][meal]=mDraft[d][meal]||[];mDraft[d][meal][+e.dataset.j]=e.value;$("ms").textContent="Kaydediliyor…";clearTimeout(mTimer);const k=mKey(),body=JSON.parse(JSON.stringify(mDraft));
     const lb="Menü "+e.dataset.d+" "+AY[M-1]+" "+(meal==="k"?"kahvaltı":"akşam");mTimer=setTimeout(async()=>{if(await save(()=>S.db.collection("menus").doc(k).set(body),"",lb))$("ms").textContent="Kaydedildi"},900)});
-  $("mc").onclick=async()=>{const py=M===1?Y-1:Y,pm=M===1?12:M-1,src=S.menus[`${py}-${p2(pm)}`];if(!src){toast("Geçen ayın menüsü yok");return}
-    const body={};for(let d=1;d<=dim(Y,M);d++)if(src[d])body[d]=src[d];if(await save(()=>S.db.collection("menus").doc(mKey()).set(body),"Kopyalandı; değiştirmek istediklerinizi düzenleyin")){S.menus[mKey()]=body;render()}};
+  $("mc").onclick=async()=>{if(await copyPrevMenu())render()};
   $("mx").onclick=()=>$("mf").click();
   $("mf").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("ms").textContent="Okunuyor…";
     try{$("ms").textContent=await menuImport(f,meal)}catch(err){$("ms").textContent="Dosya okunamadı. Menü bir tablo halinde olmalı ve ilk sütunda tarih bulunmalı."}e.target.value=""}};
@@ -468,7 +548,7 @@ function openBell(){const due=hDue(),L=(S.hat.list||[]).map(r=>({...r}));
     <div class="row" style="margin-top:6px"><label class="chk" style="min-height:36px;flex:1"><input type="checkbox" class="ha" ${r.aktif?"checked":""} style="width:auto;min-height:0"> Açık</label><button class="btn ghost" data-hd="${i}">Sil</button></div></div>`;
   const web=!window.__NATIVE;
   openDlg(`<h2>Bildirimler</h2>
-  ${due.length?due.map(r=>`<div class="note" style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><span style="flex:1">🔔 <b>${esc(r.metin)}</b></span><button class="btn" data-hy="${esc(r.id)}">Yaptım</button></div>`).join(""):`<p class="muted" style="margin:0 0 10px">Şu an bekleyen hatırlatma yok.</p>`}
+  ${due.length?due.map(r=>`<div class="note" style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><span style="flex:1">🔔 <b>${esc(r.metin)}</b></span>${/GSB/i.test(r.metin)?'<button class="btn ghost" data-hg="1">Liste</button>':""}<button class="btn" data-hy="${esc(r.id)}">Yaptım</button></div>`).join(""):`<p class="muted" style="margin:0 0 10px">Şu an bekleyen hatırlatma yok.</p>`}
   <h2 style="margin-top:14px">Hatırlatmalarım</h2><div id="hl">${L.map(row).join("")}</div>
   <button class="btn ghost" id="hAdd" style="width:100%">+ Yeni hatırlatma</button>
   <p class="muted" style="margin:8px 0 0">${web?"Telefon bildirimi Android uygulamasında gelir, uygulama kapalıyken de. Bilgisayarda bu sayfa açıkken zamanı gelince bildirim çıkar; üstteki 🔔 düğmesinde de görünür.":"Bildirim uygulama kapalıyken de gelir. \"Yaptım\" derseniz o ayın kalan hatırlatmaları (örn. akşamki) gelmez; gelecek ay yine hatırlatılır."}</p>
@@ -477,7 +557,7 @@ function openBell(){const due=hDue(),L=(S.hat.list||[]).map(r=>({...r}));
   const read=()=>[...document.querySelectorAll(".hr")].map((e,i)=>({id:L[i].id,metin:e.querySelector(".hm").value.trim(),gun:(v=>v==="her"||v==="son"?v:+v)(e.querySelector(".hg").value),saat:e.querySelector(".hs").value||"09:00",aktif:e.querySelector(".ha").checked}));
   const redraw=()=>{$("hl").innerHTML=L.map(row).join("");document.querySelectorAll("[data-hd]").forEach(b=>b.onclick=()=>{L.splice(0,L.length,...read());L.splice(+b.dataset.hd,1);redraw()})};redraw();
   $("hAdd").onclick=()=>{L.splice(0,L.length,...read());L.push({id:"h"+Date.now().toString(36),metin:"",gun:28,saat:"09:00",aktif:true});redraw();const e=[...document.querySelectorAll(".hm")].pop();e.focus()};
-  $("hCl").onclick=closeDlg;
+  $("hCl").onclick=closeDlg;document.querySelectorAll("[data-hg]").forEach(b=>b.onclick=()=>{const t=new Date();Y=t.getFullYear();M=t.getMonth()+1;render();openGsb()});
   const pb=$("hPerm");if(pb)pb.onclick=async()=>{try{await Notification.requestPermission()}catch(e){}pb.remove()};
   $("hSv").onclick=async()=>{const list=read().filter(r=>r.metin);if(await hSave({...S.hat,list},"Hatırlatmalar kaydedildi"))closeDlg()};
   document.querySelectorAll("[data-hy]").forEach(b=>b.onclick=async()=>{const r=S.hat.list.find(x=>x.id===b.dataset.hy);if(!r)return;const k=hKey(r,new Date()),done={...(S.hat.done||{})};
@@ -635,10 +715,10 @@ function pBook(d){const D=KDEF[d],L=kMonth(d),H=D.nosira?D.F.map(f=>f[1]):["Sır
   const total=Math.max(D.rows,Math.ceil(rows.length/D.rows)*D.rows);for(let i=rows.length;i<total;i++)rows.push(`<tr style="height:${D.rh}px">${H.map((x,j)=>`<td>${j===0&&!D.nosira?i+1:""}</td>`).join("")}</tr>`);
   return chunk(rows,D.rows).map((p,i,a)=>pg("L",`<table style="font-size:10px"><tr><td colspan="${H.length}" style="font-size:16px;font-weight:bold;height:40px">${D.pt}</td></tr><tr style="height:46px">${H.map(x=>`<th>${x}</th>`).join("")}</tr>${p.join("")}</table>${i===a.length-1?D.extra||"":""}`))}
 
-function vDef(){return vKay()+`<div class="card"><h2>${AY[M-1]} ${Y} defterleri</h2>${BOOKS.map(b=>`<label class="chk"><input type="checkbox" data-b="${b[0]}" ${pick.has(b[0])?"checked":""}> ${b[1]}</label>`).join("")}
+function vDef(){return vAyBasi()+vKay()+`<div class="card"><h2>${AY[M-1]} ${Y} defterleri</h2>${BOOKS.map(b=>`<label class="chk"><input type="checkbox" data-b="${b[0]}" ${pick.has(b[0])?"checked":""}> ${b[1]}</label>`).join("")}
   <div class="row" style="margin-top:10px"><button class="btn" id="pdf">PDF indir</button><span class="muted" id="pp"></span></div>
   <p class="muted">PDF'i açıp telefonunuzdan ya da bilgisayardan doğrudan yazıcıya gönderebilirsiniz.</p></div><div class="prev" id="prev"></div>`}
-bind.defterler=()=>{bind.kayit();document.querySelectorAll("[data-b]").forEach(c=>c.onchange=()=>{c.checked?pick.add(c.dataset.b):pick.delete(c.dataset.b);preview()});$("pdf").onclick=makePdf;preview()};
+bind.defterler=()=>{bind.aybasi();bind.kayit();document.querySelectorAll("[data-b]").forEach(c=>c.onchange=()=>{c.checked?pick.add(c.dataset.b):pick.delete(c.dataset.b);preview()});$("pdf").onclick=makePdf;preview()};
 function preview(){const box=$("prev");if(!box)return;const wide=innerWidth>=1000,W=wide?Math.min(Math.max((box.clientWidth-14)/Math.max(1,Math.floor(box.clientWidth/574)),540),900):Math.min(box.clientWidth||340,820);
   box.innerHTML=pages().map(h=>{const L=h.includes('pg L'),w=L?1123:794,hh=L?794:1123,s=W/w;return`<div class="pw" style="width:${W}px;height:${Math.round(hh*s)}px"><div style="transform:scale(${s});transform-origin:0 0">${h}</div></div>`}).join("")||'<p class="muted">Defter seçin.</p>'}
 async function makePdf(){const b=$("pdf"),st=$("pp");if(!S.dl){st.textContent="Bu görünümde dosya indirilemiyor; sayfayı claude.ai'de açın.";return}
@@ -657,7 +737,7 @@ async function makePdf(){const b=$("pdf"),st=$("pp");if(!S.dl){st.textContent="B
 /* ---------- başlat ---------- */
 $("mPrev").onclick=()=>{M--;if(!M){M=12;Y--}render()};$("mNext").onclick=()=>{M++;if(M>12){M=1;Y++}render()};
 addEventListener("hashchange",route);
-$("bell").onclick=()=>openBell();$("unB").onclick=undo;$("reB").onclick=redo;
+$("bell").onclick=()=>openBell();$("unB").onclick=async()=>{const g=UNDO.u[UNDO.u.length-1];if(g&&await ask("Son işleminiz geri alınacak:<br><b>"+esc(g.label)+"</b>","Geri al",false))undo()};$("reB").onclick=async()=>{const g=UNDO.r[UNDO.r.length-1];if(g&&await ask("Geri aldığınız işlem tekrar yapılacak:<br><b>"+esc(g.label)+"</b>","İleri al",false))redo()};
 addEventListener("keydown",e=>{const k=e.key.toLowerCase(),m=e.ctrlKey||e.metaKey;if(!m)return;
   const t=e.target,typing=t&&(t.tagName==="INPUT"||t.tagName==="TEXTAREA"||t.isContentEditable)&&t.type!=="checkbox";
   if(typing)return; /* yazı yazarken Ctrl+Z yazıyı geri alır */
