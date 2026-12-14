@@ -155,7 +155,64 @@
     if (!r.ok) throw new Error(ghErr(r));
     return await r.json();
   }
-  async function ghPush(manual) {
+  /* ---- Birleştirme: iki cihaz aynı anda (ya da biri internetsizken) değişiklik yaparsa
+     hiçbiri kaybolmasın. Son eşleşilen GitHub hali (base) saklanır; her belge için
+     yalnız bu cihazda değişen → bu cihazınki, yalnız GitHub'da değişen → GitHub'dakı,
+     ikisinde de değişen → bu cihazınki (en son düzenleyen) alınır. */
+  var base = null, baseSha = null;
+  function stable(o) { return o === undefined ? "∅" : JSON.stringify(o, function (k, v) { return v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).sort().reduce(function (a, x) { a[x] = v[x]; return a; }, {}) : v; }); }
+  function toMap(j) {
+    var m = {};
+    ["students", "izinler", "kayitlar"].forEach(function (c) { (j[c] || []).forEach(function (x) { var o = Object.assign({}, x); delete o.id; m[c + "/" + x.id] = o; }); });
+    Object.keys(j.menus || {}).forEach(function (k) { m["menus/" + k] = j.menus[k]; });
+    if (j.settings) m["app/settings"] = j.settings;
+    if (j.hatirlat) m["app/hatirlat"] = j.hatirlat;
+    return m;
+  }
+  function fromMap(m, savedAt) {
+    var j = { students: [], izinler: [], kayitlar: [], menus: {}, settings: null, hatirlat: null, savedAt: savedAt || new Date().toISOString() };
+    Object.keys(m).forEach(function (k) {
+      var i = k.indexOf("/"), c = k.slice(0, i), id = k.slice(i + 1), v = m[k];
+      if (c === "menus") j.menus[id] = v; else if (c === "app") j[id] = v; else if (j[c]) j[c].push(Object.assign({ id: id }, v));
+    });
+    return j;
+  }
+  function merge3(b, l, r) {
+    var out = {}, keys = {}, n = 0;
+    [b, l, r].forEach(function (x) { Object.keys(x).forEach(function (k) { keys[k] = 1; }); });
+    Object.keys(keys).forEach(function (k) {
+      var sb = stable(b[k]), sl = stable(l[k]), sr = stable(r[k]), v;
+      if (sl === sr) v = l[k]; else if (sl === sb) { v = r[k]; n++; } else v = l[k];
+      if (v !== undefined) out[k] = v;
+    });
+    return { map: out, fromRemote: n };
+  }
+  async function setBase(j, sha) { base = toMap(j); baseSha = sha || null; await kvSet("gh-base", JSON.stringify({ sha: baseSha, data: j })); }
+  async function loadBase() { try { var t = await kvGet("gh-base"); if (t) { var o = JSON.parse(t); base = toMap(o.data || {}); baseSha = o.sha || null; } } catch (e) {} }
+  async function ghMeta() {
+    var r = await fetch(ghUrl() + "?t=" + Date.now(), { headers: ghHead(false), cache: "no-store" });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(ghErr(r));
+    return (await r.json()).sha;
+  }
+  /* GitHub'daki hal ile bu cihazdakini birleştir; birleşik hali cihaza uygula. Değişti mi döner. */
+  async function absorb(remote, sha) {
+    var local = exportData(), lm = toMap(local);
+    var res = merge3(base || {}, lm, toMap(remote));
+    var changedLocal = stable(res.map) !== stable(lm);
+    if (changedLocal) importData(fromMap(res.map, new Date().toISOString()));
+    await setBase(remote, sha);
+    ghDirty = stable(res.map) !== stable(toMap(remote));
+    return { changedLocal: changedLocal, n: res.fromRemote };
+  }
+  function syncWarn(msg) {
+    var b = document.getElementById("syncbar");
+    if (!msg) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement("div"); b.id = "syncbar"; document.body.appendChild(b); b.onclick = function () { location.hash = "ayarlar"; }; }
+    b.textContent = "⚠ " + msg + " (dokunun: Ayarlar)";
+  }
+  var failCount = 0;
+  async function ghPush(manual, overwrite) {
     if (!gh.token || ghBusy) return;
     if (!manual && !ghDirty) return;
     if (!Object.keys(store.students || {}).length) {
@@ -166,37 +223,55 @@
     }
     ghBusy = true; clearTimeout(ghTimer);
     try {
-      for (var attempt = 0; attempt < 2; attempt++) {
-        var meta = await fetch(ghUrl() + "?t=" + Date.now(), { headers: ghHead(false), cache: "no-store" });
-        if (!meta.ok && meta.status !== 404) throw new Error(ghErr(meta));
-        var sha = meta.status === 404 ? undefined : (await meta.json()).sha;
+      for (var attempt = 0; attempt < 3; attempt++) {
+        var sha = await ghMeta();
+        if (sha && sha !== baseSha && !overwrite) {
+          /* başka cihaz bu arada yedeklemiş: önce onun değişikliklerini al */
+          var rem = await ghRemote();
+          if (rem && Array.isArray(rem.students)) { var a = await absorb(rem, sha); if (a.n) showToast("Diğer cihazdaki " + a.n + " değişiklik birleştirildi"); }
+          if (!ghDirty && !manual) { await setState("Son GitHub yedeği: " + stamp()); failCount = 0; syncWarn(null); return; }
+        }
         ghDirty = false;
-        var body = { message: "Otomatik yedek " + stamp(), content: b64e(JSON.stringify(exportData(), null, 1)) };
+        var data = exportData();
+        var body = { message: "Otomatik yedek " + stamp(), content: b64e(JSON.stringify(data, null, 1)) };
         if (sha) body.sha = sha;
         var put = await fetch(ghUrl(), { method: "PUT", headers: Object.assign({ "Content-Type": "application/json" }, ghHead(false)), body: JSON.stringify(body) });
-        if (put.ok) { await setState("Son GitHub yedeği: " + stamp()); if (manual) showToast("GitHub'a yedeklendi"); return; }
+        if (put.ok) {
+          var pj = await put.json(); await setBase(data, pj && pj.content && pj.content.sha);
+          await setState("Son GitHub yedeği: " + stamp()); failCount = 0; syncWarn(null);
+          if (manual) showToast("GitHub'a yedeklendi"); return;
+        }
         if (put.status !== 409 && put.status !== 422) { ghDirty = true; throw new Error(ghErr(put)); }
       }
       ghDirty = true; throw new Error("GitHub'a yazılamadı, birazdan tekrar denenecek.");
     } catch (e) {
-      ghDirty = true; await setState("GitHub yedeği alınamadı: " + (e.message || "bağlantı yok") + " Değişiklikler telefonda duruyor.");
+      ghDirty = true; failCount++;
+      await setState("GitHub yedeği alınamadı: " + (e.message || "bağlantı yok") + " Değişiklikler bu cihazda duruyor; bağlantı gelince kendiliğinden gönderilir.");
+      if (/anahtar/.test(e.message || "")) syncWarn("GitHub anahtarının süresi dolmuş ya da geçersiz; yedekleme durdu.");
+      else if (failCount >= 3) syncWarn("Bir süredir GitHub'a yedeklenemiyor (internet/Wi-Fi?). Değişiklikler bu cihazda duruyor.");
       if (manual) showToast("GitHub'a yedeklenemedi");
       clearTimeout(ghTimer); ghTimer = setTimeout(function () { ghPush(false); }, 120000);
     } finally { ghBusy = false; }
   }
   async function ghPull(force) {
-    if (!gh.token) return false;
+    if (!gh.token || ghBusy) return false;
+    ghBusy = true;
     try {
+      var sha = await ghMeta();
+      if (!sha) { if (force) showToast("GitHub'da henüz yedek yok"); return false; }
+      if (!force && sha === baseSha) return false;
       var j = await ghRemote();
       if (!j || !Array.isArray(j.students)) { if (force) showToast("GitHub'da henüz yedek yok"); return false; }
       var localEmpty = !Object.keys(store.students || {}).length;
-      if (force || localEmpty || (j.savedAt && (!store.__savedAt || j.savedAt > store.__savedAt))) {
-        importData(j); await setState("GitHub'dan alındı: " + stamp());
-        if (!force && !localEmpty) showToast("Başka cihazdaki son değişiklikler GitHub'dan alındı");
-        return true;
-      }
-      return false;
-    } catch (e) { await setState("GitHub'a ulaşılamadı: " + (e.message || "bağlantı yok")); return false; }
+      if (force || localEmpty) { importData(j); await setBase(j, sha); ghDirty = false; await setState("GitHub'dan alındı: " + stamp()); return true; }
+      var a = await absorb(j, sha);
+      await setState("GitHub ile eşlendi: " + stamp());
+      if (a.changedLocal) showToast("Başka cihazdaki son değişiklikler alındı");
+      if (ghDirty) { clearTimeout(ghTimer); ghTimer = setTimeout(function () { ghPush(false); }, 3000); }
+      syncWarn(null);
+      return a.changedLocal;
+    } catch (e) { await setState("GitHub'a ulaşılamadı: " + (e.message || "bağlantı yok")); if (/anahtar/.test(e.message || "")) syncWarn("GitHub anahtarının süresi dolmuş ya da geçersiz; yedekleme durdu."); return false; }
+    finally { ghBusy = false; }
   }
   async function ghHistory() {
     var r = await fetch("https://api.github.com/repos/" + gh.repo + "/commits?path=" + encodeURIComponent(gh.path) + "&per_page=40&t=" + Date.now(), { headers: ghHead(false), cache: "no-store" });
@@ -212,7 +287,7 @@
     var m = Math.round((Date.now() - new Date(d).getTime()) / 60000);
     if (m < 1) return "az önce"; if (m < 60) return m + " dk önce"; var h = Math.round(m / 60); if (h < 24) return h + " saat önce"; return Math.round(h / 24) + " gün önce";
   }
-  ready = ready.then(ghLoadCfg).then(function () { return gh.token ? ghPull(false) : false; });
+  ready = ready.then(ghLoadCfg).then(loadBase).then(function () { return gh.token ? ghPull(false) : false; });
 
   /* ---------------- dosya kaydet + paylaş ---------------- */
   function toB64(data) {
@@ -357,9 +432,9 @@
       var c = box.querySelector("#ghc"); c.innerHTML = "";
       if (remote && Array.isArray(remote.students) && Object.keys(store.students).length) {
         c.innerHTML = '<div class="note" style="margin-top:8px">GitHub\'da ' + remote.students.length + ' öğrencilik bir yedek var. Hangisi kullanılsın?<div class="row" style="margin-top:8px"><button class="btn" id="ghuseR">GitHub\'dakini al</button><button class="btn ghost" id="ghuseL">Telefondakini gönder</button></div></div>';
-        c.querySelector("#ghuseR").onclick = async function () { importData(remote); await setState("GitHub'dan alındı: " + stamp()); c.innerHTML = ""; showToast("Veriler GitHub'dan alındı"); };
-        c.querySelector("#ghuseL").onclick = async function () { c.innerHTML = ""; await ghPush(true); };
-      } else if (remote && Array.isArray(remote.students)) { importData(remote); await setState("GitHub'dan alındı: " + stamp()); }
+        c.querySelector("#ghuseR").onclick = async function () { await ghPull(true); await setState("GitHub'dan alındı: " + stamp()); c.innerHTML = ""; showToast("Veriler GitHub'dan alındı"); };
+        c.querySelector("#ghuseL").onclick = async function () { c.innerHTML = ""; ghDirty = true; await ghPush(true, true); };
+      } else if (remote && Array.isArray(remote.students)) { await ghPull(true); }
       else { await ghPush(true); }
     };
     box.querySelector("#ghnow").onclick = function () { if (!gh.token) { showToast("Önce bağlanın"); return; } ghPush(true); };
@@ -382,7 +457,7 @@
             try {
               var j = await ghAt(it.sha);
               if (!j || !Array.isArray(j.students)) throw new Error("Bu yedek okunamadı.");
-              j.savedAt = new Date().toISOString(); importData(j); ghDirty = true; await ghPush(true);
+              j.savedAt = new Date().toISOString(); importData(j); ghDirty = true; await ghPush(true, true);
               if (window.__clearUndo) window.__clearUndo();
               c.innerHTML = ""; showToast(d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) + " haline dönüldü");
             } catch (e) { b.disabled = false; b.textContent = "Bu hale dön"; showToast(e.message || "Geri yüklenemedi"); }
@@ -406,6 +481,7 @@
     "nav{padding-bottom:var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))}" +
     "body{padding-bottom:calc(84px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))}" +
     "h1{display:flex;align-items:center;gap:8px}h1 img{width:34px;height:34px;background:#fff;border-radius:50%;padding:2px}" +
+    "#syncbar{position:fixed;left:10px;right:10px;top:calc(8px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));z-index:41;background:#c62828;color:#fff;border-radius:12px;padding:10px 14px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}" +
     "#updbar{position:fixed;left:10px;right:10px;bottom:calc(68px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));z-index:40;background:#ff7a1a;color:#fff;border-radius:12px;padding:8px 8px 8px 14px;display:flex;align-items:center;gap:8px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25)}" +
     "#updbar span{flex:1}#updbar button{border:0;border-radius:9px;min-height:40px;padding:0 12px;background:#fff;color:#b44a00;font-weight:700}#updbar .x2{background:none;color:#fff;font-size:22px;padding:0 8px}";
   document.head.appendChild(css);
@@ -472,7 +548,7 @@
     }
     if (AppP) {
       AppP.addListener("pause", function () { persistNow(); backupNow(); ghPush(false); });
-      AppP.addListener("resume", function () { window.__schedRem(null); checkUpdate(false); if (!ghDirty) ghPull(false); });
+      AppP.addListener("resume", function () { window.__schedRem(null); checkUpdate(false); ghPull(false).then(function () { if (ghDirty) ghPush(false); }); });
       AppP.addListener("backButton", function () {
         var d = document.getElementById("dlg");
         if (d && d.classList.contains("open")) d.classList.remove("open");
@@ -482,7 +558,7 @@
     }
     if (!isNative) {
       document.addEventListener("visibilitychange", function () {
-        if (document.visibilityState === "visible") { if (!ghDirty) ghPull(false); }
+        if (document.visibilityState === "visible") { ghPull(false).then(function () { if (ghDirty) ghPush(false); }); }
         else { persistNow(); ghPush(false); }
       });
     }
