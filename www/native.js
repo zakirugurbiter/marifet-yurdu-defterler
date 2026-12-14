@@ -408,7 +408,7 @@
     if (!isNative) {
       var row = box.querySelector("#nchk").parentNode; box.querySelector("#nchk").remove();
       var apk = document.createElement("a"); apk.className = "btn ghost"; apk.style.cssText = "display:inline-flex;align-items:center;text-decoration:none";
-      apk.href = "https://github.com/" + REPO + "/releases/latest"; apk.target = "_blank"; apk.rel = "noopener"; apk.textContent = "Android uygulamasını indir";
+      apk.href = "indir.html"; apk.target = "_blank"; apk.rel = "noopener"; apk.textContent = "Android uygulamasını indir";
       row.appendChild(apk);
       if (installEvt) { var ib = document.createElement("button"); ib.className = "btn"; ib.textContent = "Bilgisayara kur";
         ib.onclick = async function () { installEvt.prompt(); try { await installEvt.userChoice; } catch (e) {} installEvt = null; ib.remove(); };
