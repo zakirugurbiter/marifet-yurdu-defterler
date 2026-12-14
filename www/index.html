@@ -331,7 +331,7 @@ function vYok(){const L=monthList(),n=dim(Y,M),ms=mStart(),me=mEnd();
   const IZ=S.izin.filter(z=>z.bas<=me&&z.bit>=ms).sort((a,b)=>a.bas.localeCompare(b.bas));
   const nm=id=>(S.students.find(s=>s.id===id)||{}).ad||"?";
   return`<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><h2 style="margin:0">Yoklama çizelgesi</h2><button class="btn ghost" id="gsbB">📋 GSB'ye girilecek izinliler listesi</button></div>
-  <p class="muted" style="margin:0 0 8px;font-size:13px">GSB e-sistemine yoklamayı girerken kullanın: ayın her günü için o gün izinli (YOK) olanları, yeni gelenleri ve ayrılanları tek listede gösterir. Listede adı olmayan herkes VAR.</p>
+  <p class="muted" style="margin:0 0 8px;font-size:13px">GSB e-sistemine yoklamayı girerken kullanın: her izinli öğrenciyi tek satırda, hangi tarihler arasında YOK olduğuyla (iki gün dahil) gösterir; ayrıca bu ay yeni gelenler ve ayrılanlar. PDF olarak da indirilir.</p>
   <div class="seg" style="margin-bottom:6px"><button data-ym="v" class="${yMode==="v"?"on":""}">Dokununca: VAR ⇄ YOK</button><button data-ym="g" class="${yMode==="g"?"on":""}">Dokununca: Yeni geldi (G)</button></div>
   <p class="muted" style="margin:0 0 8px">${yMode==="v"?"Bir güne dokunun: VAR ise YOK olur, YOK ise VAR'a döner. G yazan güne dokunursanız öğrenci o gün gelmiş sayılır ve o günden itibaren VAR olur. <b>VAR yazan birine G koymak</b> için üstten <b>Yeni geldi (G)</b>'yi seçin.":"<b>Öğrencinin yurda geldiği güne dokunun.</b> O günden önceki günler G (yeni gelen, henüz gelmedi; raporda sayılmaz) olur, o gün ve sonrası VAR olur. Örn. 3 Aralık'ta geldiyse 3'e dokunun. Yanlış yaptıysanız GSB giriş gününe dokunun, G kalkar. Bitince üstten VAR ⇄ YOK'a dönün."}</p>
   <div class="gridw"><table class="yk"><thead><tr><th>Adı Soyadı</th>${Array.from({length:n},(_,i)=>`<th>${i+1}<br><small>${GUN[wd(Y,M,i+1)].slice(0,2)}</small></th>`).join("")}</tr></thead>
@@ -382,34 +382,47 @@ async function setGelis(sid,d){const st=S.students.find(s=>s.id===sid);if(!st)re
   if(x<=st.kayit){if(!st.gelis){toast("Bu gün zaten GSB giriş günü; G koymak için daha sonraki bir güne dokunun");return}o.gelis=null}
   else{if(st.kayit<mStart()&&!await ask(`<b>${esc(st.ad)}</b> GSB'ye ${trd(st.kayit)} tarihinde girilmiş. Yurda geliş tarihini <b>${trd(x)}</b> yaparsanız aradaki bütün günler (önceki aylar dahil) G (henüz gelmedi) görünür.`,"Evet, "+trd(x)+" geldi",false))return;o.gelis=x}
   await save(()=>S.db.collection("students").doc(sid).set(o),o.gelis?`${st.ad}: ${trd(x)} öncesi G, ${trd(x)} itibarıyla VAR`:`${st.ad}: G kaldırıldı`,st.ad+" · geliş "+(o.gelis?trd(x):"kaldırıldı"))}
-/* ---------- GSB e-sistemine girilecek liste ---------- */
-function gsbText(){const L=monthList(),last=dim(Y,M),out=[];
-  for(let d=1;d<=last;d++){const x=iso(Y,M,d),sm=daySum(L,d);
-    const yok=L.filter(s=>code(s,d)==="Y").map(s=>s.ad),gel=L.filter(s=>(s.gelis||s.kayit)===x).map(s=>s.ad),git=L.filter(s=>s.ayrilis===x).map(s=>s.ad);
-    out.push({d,x,sm,yok,gel,git})}return out}
-function openGsb(){const R=gsbText(),onlyCh=!!openGsb.only;const R2=onlyCh?R.filter(r=>r.yok.length||r.gel.length||r.git.length):R;
-  const line=r=>`<div class="gday"><div class="gh"><b>${r.d} ${AY[M-1]} ${GUN[wd(Y,M,r.d)]}</b><span>Kayıtlı ${r.sm.k} · Hazır ${r.sm.v} · İzinli ${r.sm.y}</span></div>
-    ${r.yok.length?`<div><span class="tg y">YOK</span> ${r.yok.map(esc).join(", ")}</div>`:`<div class="muted">Herkes VAR</div>`}
-    ${r.gel.length?`<div><span class="tg g">YENİ GELDİ</span> ${r.gel.map(esc).join(", ")}</div>`:""}${r.git.length?`<div><span class="tg s">AYRILDI</span> ${r.git.map(esc).join(", ")}</div>`:""}</div>`;
-  openDlg(`<h2>GSB'ye girilecek izinliler · ${AY[M-1]} ${Y}</h2><p class="muted" style="margin:0 0 8px">GSB e-sistemine yoklamayı girerken gün gün bakın: listede olmayan herkes VAR. Yeni gelen ve ayrılanlar da yazıyor.</p>
-  <label class="chk" style="min-height:36px"><input type="checkbox" id="gOnly" ${onlyCh?"checked":""} style="width:auto;min-height:0"> Sadece YOK / yeni gelen / ayrılan olan günler</label>
-  <div style="max-height:55vh;overflow:auto">${R2.map(line).join("")||'<p class="muted">Gösterilecek gün yok.</p>'}</div>
+/* ---------- GSB e-sistemine girilecek izinliler ----------
+   GSB'ye izin "şu tarihten şu tarihe kadar YOK" diye girilir. Her öğrenci tek satır:
+   ardışık YOK günleri tek aralık olur (iki gün dahil). Ayın başında/sonunda süren izin
+   önceki/sonraki aya taşıyorsa aralık gerçek başlangıç/bitişiyle gösterilir. */
+const addDay=(x,n)=>{const t=new Date(+x.slice(0,4),+x.slice(5,7)-1,+x.slice(8)+n);return iso(t.getFullYear(),t.getMonth()+1,t.getDate())};
+const yokOn=(s,x)=>!(x<(s.gelis||s.kayit))&&!(s.ayrilis&&x>=s.ayrilis)&&S.izin.some(z=>z.sid===s.id&&z.bas<=x&&z.bit>=x);
+const dayCnt=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5)+1;
+function gsbRows(){const L=monthList(),ms=mStart(),me=mEnd(),out=[];
+  for(const s of L){const R=[];let x=ms;
+    while(x<=me){if(yokOn(s,x)){let a=x,b=x;while(yokOn(s,addDay(a,-1))&&dayCnt(addDay(a,-1),ms)<=62)a=addDay(a,-1);while(yokOn(s,addDay(b,1))&&dayCnt(me,addDay(b,1))<=62)b=addDay(b,1);R.push([a,b]);x=addDay(b,1)}else x=addDay(x,1)}
+    if(R.length)out.push({s,R,n:R.reduce((t,[a,b])=>t+dayCnt(a<ms?ms:a,b>me?me:b),0)})}
+  const gel=L.filter(s=>(s.gelis||s.kayit)>=ms&&(s.gelis||s.kayit)<=me).map(s=>({s,x:s.gelis||s.kayit}));
+  const git=L.filter(s=>s.ayrilis&&s.ayrilis>=ms&&s.ayrilis<=me).map(s=>({s,x:s.ayrilis}));
+  return{yok:out,gel,git}}
+const rng=([a,b])=>`${trd(a)} – ${trd(b)}`;
+function openGsb(){const G=gsbRows();
+  openDlg(`<h2>GSB'ye girilecek izinliler · ${AY[M-1]} ${Y}</h2><p class="muted" style="margin:0 0 8px">Her öğrenci tek satırda: hangi tarihler arasında YOK (iki gün dahil). GSB e-sistemine bu aralıkları girin. Listede olmayan herkes ay boyunca VAR.</p>
+  <div style="max-height:55vh;overflow:auto">
+  ${G.yok.length?G.yok.map((r,i)=>`<div class="gday"><div class="gh"><b>${i+1}. ${esc(r.s.ad)}</b><span>${r.n} gün</span></div>${r.R.map(x=>`<div><span class="tg y">YOK</span> ${rng(x)}</div>`).join("")}</div>`).join(""):`<p class="muted">Bu ay izinli (YOK) öğrenci yok.</p>`}
+  ${G.gel.length?`<h3 style="margin:14px 0 4px;font-size:15px">Bu ay yeni gelenler</h3>`+G.gel.map(r=>`<div class="gday"><span class="tg g">YENİ GELDİ</span> ${esc(r.s.ad)} · ${trd(r.x)}</div>`).join(""):""}
+  ${G.git.length?`<h3 style="margin:14px 0 4px;font-size:15px">Bu ay ayrılanlar</h3>`+G.git.map(r=>`<div class="gday"><span class="tg s">AYRILDI</span> ${esc(r.s.ad)} · ${trd(r.x)}</div>`).join(""):""}</div>
   <div class="row" style="margin-top:12px"><button class="btn" id="gPdf">PDF olarak indir</button><button class="btn ghost" id="gCl">Kapat</button><span class="muted" id="gSt"></span></div>`);
-  $("gOnly").onchange=e=>{openGsb.only=e.target.checked;openGsb()};$("gCl").onclick=closeDlg;
-  $("gPdf").onclick=()=>makePdf(pIzinli(R2,onlyCh),`GSB izinliler listesi - ${AY[M-1]} ${Y}.pdf`,$("gPdf"),$("gSt"))}
-/* İzinliler listesi: düzenli A4 tablo; satırlar ölçülüp sayfalara bölünür */
-function pIzinli(R,onlyCh){const W=[66,60,42,40,40,0,92,82];
-  const head=`<table style="font-size:10px"><colgroup>${W.map(w=>w?`<col style="width:${w}px">`:"<col>").join("")}</colgroup>
-  <tr><td colspan="8" style="font-size:15px;font-weight:bold;height:36px">${Y} ${AY[M-1].toLocaleUpperCase("tr")} AYI GSB YOKLAMA GİRİŞİ – İZİNLİ ÖĞRENCİLER LİSTESİ</td></tr>
-  <tr style="height:30px"><th>Tarih</th><th>Gün</th><th>Kayıtlı</th><th>Hazır</th><th>İzinli</th><th>İzinli (YOK) öğrenciler</th><th>Yeni gelen</th><th>Ayrılan</th></tr>`;
-  const rows=R.map(r=>`<tr style="height:24px"><td>${p2(r.d)}.${p2(M)}.${Y}</td><td>${GUN[wd(Y,M,r.d)]}</td><td>${r.sm.k}</td><td>${r.sm.v}</td><td style="font-weight:bold">${r.sm.y}</td><td style="text-align:left;padding:3px 5px">${r.yok.map(esc).join(", ")||'<span style="color:#888">— Herkes VAR —</span>'}</td><td style="text-align:left;padding:3px 5px">${r.gel.map(esc).join(", ")}</td><td style="text-align:left;padding:3px 5px">${r.git.map(esc).join(", ")}</td></tr>`);
-  const foot=`<p style="font-size:9.5px;margin-top:8px">Listede adı olmayan öğrenciler o gün VAR'dır.${onlyCh?" Yalnız izinli, yeni gelen ya da ayrılan olan günler listelenmiştir.":""} Hazırlanma: ${trd(today())}</p>`;
-  if(!rows.length)rows.push(`<tr style="height:28px"><td colspan="8">Gösterilecek gün yok.</td></tr>`);
+  $("gCl").onclick=closeDlg;
+  $("gPdf").onclick=()=>makePdf(pIzinli(G),`GSB izinliler listesi - ${AY[M-1]} ${Y}.pdf`,$("gPdf"),$("gSt"))}
+/* İzinliler listesi PDF: her öğrenci tek satır, YOK tarih aralıkları; satırlar ölçülüp sayfalara bölünür */
+function pIzinli(G){const W=[40,210,110,0,60];
+  const head=`<table style="font-size:11px"><colgroup>${W.map(w=>w?`<col style="width:${w}px">`:"<col>").join("")}</colgroup>
+  <tr><td colspan="5" style="font-size:15px;font-weight:bold;height:38px">${Y} ${AY[M-1].toLocaleUpperCase("tr")} AYI GSB YOKLAMA GİRİŞİ – İZİNLİ (YOK) ÖĞRENCİLER</td></tr>
+  <tr style="height:32px"><th>Sıra</th><th>Adı Soyadı</th><th>T.C. Kimlik No</th><th>YOK olduğu tarihler (başlangıç – bitiş, iki gün dahil)</th><th>Gün</th></tr>`;
+  const rows=G.yok.map((r,i)=>`<tr style="height:28px"><td>${i+1}</td><td style="text-align:left;padding:3px 6px;font-weight:bold">${esc(r.s.ad)}</td><td>${esc(r.s.tc||"")}</td><td style="text-align:left;padding:4px 8px;line-height:1.6">${r.R.map(rng).join("<br>")}</td><td>${r.n}</td></tr>`);
+  if(!rows.length)rows.push(`<tr style="height:30px"><td colspan="5">Bu ay izinli (YOK) öğrenci yok.</td></tr>`);
+  const ext=(t,cls,L)=>L.length?`<table style="font-size:11px;margin-top:14px"><colgroup><col style="width:40px"><col style="width:210px"><col style="width:110px"><col></colgroup><tr><td colspan="4" style="font-weight:bold;height:28px;text-align:left;padding-left:8px">${t}</td></tr>${L.map((r,i)=>`<tr style="height:24px"><td>${i+1}</td><td style="text-align:left;padding:3px 6px">${esc(r.s.ad)}</td><td>${esc(r.s.tc||"")}</td><td>${trd(r.x)}</td></tr>`).join("")}</table>`:"";
+  const foot=ext("Bu ay yeni gelenler (yurda geliş tarihi)","g",G.gel)+ext("Bu ay ayrılanlar (ayrılış tarihi)","s",G.git)+`<p style="font-size:10px;margin-top:10px">Listede adı olmayan öğrenciler ay boyunca VAR'dır. Aralıklar iki gün dahildir; aya taşan izinlerde gerçek başlangıç/bitiş tarihi yazılır, "Gün" yalnız bu aydaki günleri sayar. Hazırlanma: ${trd(today())}</p>`;
   const pr=$("pr");pr.innerHTML=pg("P",head+rows.join("")+"</table>");
-  const tr=[...pr.querySelectorAll("tr")],hh=(tr[0]?.offsetHeight||36)+(tr[1]?.offsetHeight||30),hs=tr.slice(2).map(x=>x.offsetHeight||24);pr.innerHTML="";
-  const AV=1123-52-hh-60,out=[];let cur=[],used=0;
-  rows.forEach((r,i)=>{const h=hs[i]||24;if(cur.length&&used+h>AV){out.push(cur);cur=[];used=0}cur.push(r);used+=h});if(cur.length)out.push(cur);
-  return out.map((p,i)=>pg("P",head+p.join("")+"</table>"+(i===out.length-1?foot:"")))}
+  const tr=[...pr.querySelectorAll("tr")],hh=(tr[0]?.offsetHeight||38)+(tr[1]?.offsetHeight||32),hs=tr.slice(2).map(x=>x.offsetHeight||28);
+  pr.innerHTML=pg("P",`<div id="fm">${foot}</div>`);const fh=$("fm").offsetHeight;pr.innerHTML="";
+  const AV=1123-52-hh-40,out=[];let cur=[],used=0;
+  rows.forEach((r,i)=>{const h=hs[i]||28;if(cur.length&&used+h>AV){out.push(cur);cur=[];used=0}cur.push(r);used+=h});if(cur.length)out.push(cur);
+  const P=out.map(p=>head+p.join("")+"</table>");
+  if(used+fh+20>AV)P.push(foot);else P[P.length-1]+=foot;
+  return P.map(h=>pg("P",h))}
 /* ---------- Menüyü geçen aydan kopyala ---------- */
 const prevKey=()=>{const py=M===1?Y-1:Y,pm=M===1?12:M-1;return`${py}-${p2(pm)}`};
 async function copyPrevMenu(){const src=S.menus[prevKey()];if(!src||!Object.keys(src).length){toast("Geçen ayın menüsü yok");return false}
