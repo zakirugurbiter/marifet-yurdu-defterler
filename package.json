@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "Yoklama: çizelge en üstte; dokunduğunuzda sayfa ve çizelge yerinden oynamıyor. Aşağı inince tarih satırı, yana kayınca öğrenci adları sabit kalıyor (Excel'deki bölmeleri dondur gibi)."
+  "releaseNotes": "Bilgisayarda sayfa artık ekranın tamamını kullanıyor: öğrenci listesi yan yana kartlar, yoklama çizelgesi tam genişlikte, menüde dört çeşit yan yana. Telefon görünümü aynı."
 }

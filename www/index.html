@@ -23,7 +23,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
 button,input,select,textarea{font:inherit;color:inherit}
 header{background:var(--blue);color:#fff;padding:14px max(4vw,14px) 16px}
-.hwrap,.wrap{max-width:860px;margin:0 auto}
+.hwrap,.wrap{max-width:1800px;margin:0 auto}
 .top{display:flex;align-items:center;gap:10px;justify-content:space-between}
 h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em}
 .mon{display:flex;align-items:center;gap:6px}
@@ -93,6 +93,12 @@ table.yk{border-collapse:collapse;font-size:12.5px}
 .pg th{background:#dfe5ee;font-size:10px}
 .pg .yv{background:#4CAF50}.pg .yy{background:#FF0000}.pg .yg{background:#FF9900}
 @media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:minmax(0,1fr)}h1{font-size:17px}.mon b{min-width:96px;font-size:15px}.mdl{grid-template-columns:minmax(0,1fr)}}
+/* Geniş ekran (bilgisayar): sayfanın tamamını kullan */
+@media(min-width:1000px){.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:8px}
+  .mdl{grid-template-columns:repeat(4,minmax(0,1fr))}.md{grid-template-columns:110px minmax(0,1fr)}
+  .gridw{max-height:calc(100vh - 230px)}
+  table.yk{width:100%}
+  .prev{display:grid;grid-template-columns:repeat(auto-fill,minmax(560px,1fr));align-items:start;justify-items:center}}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 </style>
 </head>
@@ -506,7 +512,7 @@ function vDef(){return`<div class="card"><h2>${AY[M-1]} ${Y} defterleri</h2>${BO
   <div class="row" style="margin-top:10px"><button class="btn" id="pdf">PDF indir</button><span class="muted" id="pp"></span></div>
   <p class="muted">PDF'i açıp telefonunuzdan ya da bilgisayardan doğrudan yazıcıya gönderebilirsiniz.</p></div><div class="prev" id="prev"></div>`}
 bind.defterler=()=>{document.querySelectorAll("[data-b]").forEach(c=>c.onchange=()=>{c.checked?pick.add(c.dataset.b):pick.delete(c.dataset.b);preview()});$("pdf").onclick=makePdf;preview()};
-function preview(){const box=$("prev");if(!box)return;const W=Math.min(box.clientWidth||340,820);
+function preview(){const box=$("prev");if(!box)return;const wide=innerWidth>=1000,W=wide?Math.min(Math.max((box.clientWidth-14)/Math.max(1,Math.floor(box.clientWidth/574)),540),900):Math.min(box.clientWidth||340,820);
   box.innerHTML=pages().map(h=>{const L=h.includes('pg L'),w=L?1123:794,hh=L?794:1123,s=W/w;return`<div class="pw" style="width:${W}px;height:${Math.round(hh*s)}px"><div style="transform:scale(${s});transform-origin:0 0">${h}</div></div>`}).join("")||'<p class="muted">Defter seçin.</p>'}
 async function makePdf(){const b=$("pdf"),st=$("pp");if(!S.dl){st.textContent="Bu görünümde dosya indirilemiyor; sayfayı claude.ai'de açın.";return}
   b.disabled=true;try{st.textContent="Hazırlanıyor…";
