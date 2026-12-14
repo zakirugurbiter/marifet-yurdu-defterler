@@ -23,7 +23,7 @@
   var Prefs = P.Preferences, FS = P.Filesystem, Share = P.Share, AppP = P.App, Notif = P.LocalNotifications, Browser = P.Browser;
 
   /* ---------------- kalıcı depo ---------------- */
-  var store = { students: {}, izinler: {}, menus: {}, app: {} };
+  var store = { students: {}, izinler: {}, kayitlar: {}, menus: {}, app: {} };
   var subs = [];
   var ready;
   var saveTimer = null, backupTimer = null;
@@ -57,6 +57,7 @@
     var out = {
       students: Object.entries(store.students).map(function (e) { return Object.assign({ id: e[0] }, e[1]); }),
       izinler: Object.entries(store.izinler).map(function (e) { return Object.assign({ id: e[0] }, e[1]); }),
+      kayitlar: Object.entries(store.kayitlar || {}).map(function (e) { return Object.assign({ id: e[0] }, e[1]); }),
       menus: store.menus, settings: (store.app || {}).settings || null, savedAt: new Date().toISOString()
     };
     var data = JSON.stringify(out);
@@ -117,11 +118,13 @@
     return {
       students: Object.entries(store.students).map(function (e) { return Object.assign({ id: e[0] }, e[1]); }),
       izinler: Object.entries(store.izinler).map(function (e) { return Object.assign({ id: e[0] }, e[1]); }),
+      kayitlar: Object.entries(store.kayitlar || {}).map(function (e) { return Object.assign({ id: e[0] }, e[1]); }),
       menus: store.menus, settings: (store.app || {}).settings || null, savedAt: store.__savedAt || new Date().toISOString()
     };
   }
   function importData(j) {
-    var st = { students: {}, izinler: {}, menus: j.menus || {}, app: {} };
+    var st = { students: {}, izinler: {}, kayitlar: {}, menus: j.menus || {}, app: {} };
+    (j.kayitlar || []).forEach(function (x, i) { var o = Object.assign({}, x); delete o.id; st.kayitlar[x.id || ("k" + i)] = o; });
     (j.students || []).forEach(function (x) { var o = Object.assign({}, x); delete o.id; st.students[x.id] = o; });
     (j.izinler || []).forEach(function (x, i) { var o = Object.assign({}, x); delete o.id; st.izinler[x.id || ("r" + i)] = o; });
     if (j.settings) st.app.settings = j.settings;
