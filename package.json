@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "Geri al / İleri al: üstteki düğmeler ya da Ctrl+Z / Ctrl+Y ile yoklama, izin, öğrenci, menü ve ayar değişiklikleri geri alınır. Ayarlar > GitHub'a otomatik yedek > Önceki bir hale dön: son yedeklerin saatleri listelenir, istenen ana dönülür."
+  "releaseNotes": "Yoklama: çizelge en üstte; dokunduğunuzda sayfa ve çizelge yerinden oynamıyor. Aşağı inince tarih satırı, yana kayınca öğrenci adları sabit kalıyor (Excel'deki bölmeleri dondur gibi)."
 }

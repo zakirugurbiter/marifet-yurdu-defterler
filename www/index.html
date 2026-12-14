@@ -54,7 +54,9 @@ nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px
 nav a{flex:1;max-width:172px;text-align:center;padding:10px 2px 12px;color:var(--mute);text-decoration:none;font-size:13px;font-weight:600;min-height:56px}
 nav a.on{color:var(--blue);box-shadow:inset 0 3px 0 var(--blue)}
 nav svg{display:block;margin:0 auto 2px;width:22px;height:22px}
-.gridw{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.gridw{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:12px;background:var(--card);overscroll-behavior:contain}
+.yk thead th,.kt thead th{position:sticky;top:0;z-index:2;background:var(--card);box-shadow:0 1px 0 var(--line)}
+.yk thead th:first-child,.kt thead th:first-child{z-index:4}
 table.yk{border-collapse:collapse;font-size:12.5px}
 .yk th,.yk td{border:1px solid var(--line);padding:0;text-align:center;min-width:30px;height:32px}
 .yk th:first-child,.yk td:first-child{position:sticky;left:0;background:var(--card);text-align:left;padding:0 8px;min-width:150px;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:1}
@@ -196,9 +198,14 @@ function render(){
   $("stats").innerHTML=[[sm.k,"Kayıtlı ("+dd+" "+AY[M-1]+")"],[sm.y,"İzinli"],[gel+" / "+git,"Gelen / Ayrılan"],[cap-sm.k,"Boş yatak"]].map(x=>`<div class="stat"><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join("");
   const note=(S.err?`<div class="note">${esc(S.err)}</div>`:"")+(S.stale?`<div class="note">Veriler henüz gelmedi; bağlantınızı kontrol edin. Gösterilenler eski olabilir.</div>`:"");
   const V={ogrenciler:vOgr,yoklama:vYok,menu:vMenu,defterler:vDef,ayarlar:vAyar}[view];
+  /* Aynı ekran yenileniyorsa sayfa ve tablo kaydırma konumu yerinde kalsın */
+  const same=render.last===view+mKey(),gw=[...document.querySelectorAll(".gridw")].map(g=>[g.scrollLeft,g.scrollTop]),a0=document.querySelector(".gridw"),t0=a0?a0.getBoundingClientRect().top:null,sy=scrollY;
+  render.last=view+mKey();
   const keep=document.activeElement&&document.activeElement.id;
   $("main").innerHTML=note+V();bind[view]&&bind[view]();
-  if(keep&&$(keep)&&(keep==="srch"||keep.startsWith("c_"))){const e=$(keep);e.focus();try{e.setSelectionRange(e.value.length,e.value.length)}catch(x){}}
+  if(same){document.querySelectorAll(".gridw").forEach((g,i)=>{if(gw[i]){g.scrollLeft=gw[i][0];g.scrollTop=gw[i][1]}});
+    const a1=document.querySelector(".gridw");if(a1&&t0!=null)scrollTo(0,sy+(a1.getBoundingClientRect().top-t0));else scrollTo(0,sy)}
+  if(keep&&$(keep)&&(keep==="srch"||keep.startsWith("c_"))){const e=$(keep);e.focus({preventScroll:true});try{e.setSelectionRange(e.value.length,e.value.length)}catch(x){}}
 }
 const bind={};
 
@@ -295,20 +302,20 @@ const libs={};function lib(u){return libs[u]||(libs[u]=new Promise((ok,no)=>{con
 function vYok(){const L=monthList(),n=dim(Y,M),ms=mStart(),me=mEnd();
   const IZ=S.izin.filter(z=>z.bas<=me&&z.bit>=ms).sort((a,b)=>a.bas.localeCompare(b.bas));
   const nm=id=>(S.students.find(s=>s.id===id)||{}).ad||"?";
-  return`<div class="card"><h2>İzin ekle</h2><p class="muted" style="margin:0 0 4px">Seçtiğiniz tarihler arası (iki gün dahil) yoklamada YOK yazılır.</p>
-  <label for="is">Öğrenci</label><select id="is"><option value="">Seçin…</option>${L.map(s=>`<option value="${esc(s.id)}">${esc(s.ad)}</option>`).join("")}</select>
-  <div class="grid2"><div><label for="ib">Başlangıç</label><input type="date" id="ib" value="${esc(defD())}"></div><div><label for="ie">Bitiş</label><input type="date" id="ie" value="${esc(defD())}"></div></div>
-  <label for="in">Açıklama (isteğe bağlı)</label><input id="in" placeholder="Örn. ailesinin yanına gitti">
-  <div class="row" style="margin-top:10px"><button class="btn" id="ia">İzni kaydet</button></div></div>
-  <div class="card"><h2>${AY[M-1]} izinleri</h2>${IZ.map(z=>`<div class="izr"><span><b>${esc(nm(z.sid))}</b><br><span class="muted">${trd(z.bas)} – ${trd(z.bit)}${z.not?" · "+esc(z.not):""}</span></span><button class="x" data-z="${esc(z.id)}" aria-label="İzni sil">×</button></div>`).join("")||'<p class="muted">Bu ay izin yok.</p>'}</div>
-  <div class="card"><h2>Yoklama çizelgesi</h2><p class="muted" style="margin:0 0 8px">VAR güne dokununca YOK olur, tekrar dokununca VAR'a döner. <b>G</b> (yeni gelen) güne dokunursanız öğrenci o gün yurda gelmiş sayılır: o günden itibaren VAR olur ve gün sonu raporuna eklenir. K.SİLİNEN ayrılış tarihinden gelir.</p>
+  return`<div class="card"><h2>Yoklama çizelgesi</h2><p class="muted" style="margin:0 0 8px">VAR güne dokununca YOK olur, tekrar dokununca VAR'a döner. <b>G</b> (yeni gelen) güne dokunursanız öğrenci o gün yurda gelmiş sayılır: o günden itibaren VAR olur ve gün sonu raporuna eklenir. K.SİLİNEN ayrılış tarihinden gelir.</p>
   <div class="gridw"><table class="yk"><thead><tr><th>Adı Soyadı</th>${Array.from({length:n},(_,i)=>`<th>${i+1}<br><small>${GUN[wd(Y,M,i+1)].slice(0,2)}</small></th>`).join("")}</tr></thead>
   <tbody>${L.map(s=>`<tr><td>${esc(s.ad)}</td>${Array.from({length:n},(_,i)=>{const c=code(s,i+1);return`<td class="${c!=="S"?"c ":""}c${c}" data-s="${esc(s.id)}" data-d="${i+1}">${c==="S"?"–":c==="G"?"G":c==="Y"?"Y":"V"}</td>`}).join("")}</tr>`).join("")}</tbody></table></div>
   <p class="muted" style="margin-top:8px">V = VAR · Y = YOK · G = yeni gelen, henüz yurda gelmedi (raporda sayılmaz) · – = kaydı silinen</p></div>
   <div class="card"><h2>Kurum gün sonu raporu</h2><p class="muted" style="margin:0 0 8px">Yoklamadan kendiliğinden hesaplanır. Kayıtlı = VAR + YOK; G (yeni gelen) ve K.SİLİNEN sayılmaz. G'li öğrenci VAR'a geçtiği gün Kayıtlı bir artar, Boş yatak bir azalır; izin girince İzinli, öğrenci ayrılınca Kayıtlı hemen değişir.</p>
   <div class="gridw"><table class="yk gs"><thead><tr><th>Gün</th>${Array.from({length:n},(_,i)=>`<th>${i+1}</th>`).join("")}</tr></thead><tbody>
   ${(()=>{const cap=+S.settings.kapasite||0,sm=Array.from({length:n},(_,i)=>daySum(L,i+1));return[["Kapasite",()=>cap],["Kayıtlı",i=>sm[i].k],["Hazır bulunan",i=>sm[i].v],["İzinli",i=>sm[i].y],["Boş yatak",i=>cap-sm[i].k]].map(r=>`<tr><td>${r[0]}</td>${sm.map((x,i)=>`<td>${r[1](i)}</td>`).join("")}</tr>`).join("")})()}
-  </tbody></table></div></div>`}
+  </tbody></table></div></div>
+  <div class="card"><h2>İzin ekle</h2><p class="muted" style="margin:0 0 4px">Seçtiğiniz tarihler arası (iki gün dahil) yoklamada YOK yazılır.</p>
+  <label for="is">Öğrenci</label><select id="is"><option value="">Seçin…</option>${L.map(s=>`<option value="${esc(s.id)}">${esc(s.ad)}</option>`).join("")}</select>
+  <div class="grid2"><div><label for="ib">Başlangıç</label><input type="date" id="ib" value="${esc(defD())}"></div><div><label for="ie">Bitiş</label><input type="date" id="ie" value="${esc(defD())}"></div></div>
+  <label for="in">Açıklama (isteğe bağlı)</label><input id="in" placeholder="Örn. ailesinin yanına gitti">
+  <div class="row" style="margin-top:10px"><button class="btn" id="ia">İzni kaydet</button></div></div>
+  <div class="card"><h2>${AY[M-1]} izinleri</h2>${IZ.map(z=>`<div class="izr"><span><b>${esc(nm(z.sid))}</b><br><span class="muted">${trd(z.bas)} – ${trd(z.bit)}${z.not?" · "+esc(z.not):""}</span></span><button class="x" data-z="${esc(z.id)}" aria-label="İzni sil">×</button></div>`).join("")||'<p class="muted">Bu ay izin yok.</p>'}</div>`}
 bind.yoklama=()=>{
   $("ia").onclick=async()=>{const sid=$("is").value,b=$("ib").value,e=$("ie").value;if(!sid||!b||!e){toast("Öğrenci ve tarihleri seçin");return}
     if(e<b){toast("Bitiş, başlangıçtan önce olamaz");return}
