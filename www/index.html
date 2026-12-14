@@ -383,7 +383,7 @@ async function setGelis(sid,d){const st=S.students.find(s=>s.id===sid);if(!st)re
   else{if(st.kayit<mStart()&&!await ask(`<b>${esc(st.ad)}</b> GSB'ye ${trd(st.kayit)} tarihinde girilmiş. Yurda geliş tarihini <b>${trd(x)}</b> yaparsanız aradaki bütün günler (önceki aylar dahil) G (henüz gelmedi) görünür.`,"Evet, "+trd(x)+" geldi",false))return;o.gelis=x}
   await save(()=>S.db.collection("students").doc(sid).set(o),o.gelis?`${st.ad}: ${trd(x)} öncesi G, ${trd(x)} itibarıyla VAR`:`${st.ad}: G kaldırıldı`,st.ad+" · geliş "+(o.gelis?trd(x):"kaldırıldı"))}
 /* ---------- GSB e-sistemine girilecek liste ---------- */
-function gsbText(){const L=monthList(),td=today(),last=td.slice(0,7)===mKey()?+td.slice(8):(mKey()>td.slice(0,7)?0:dim(Y,M)),out=[];
+function gsbText(){const L=monthList(),last=dim(Y,M),out=[];
   for(let d=1;d<=last;d++){const x=iso(Y,M,d),sm=daySum(L,d);
     const yok=L.filter(s=>code(s,d)==="Y").map(s=>s.ad),gel=L.filter(s=>(s.gelis||s.kayit)===x).map(s=>s.ad),git=L.filter(s=>s.ayrilis===x).map(s=>s.ad);
     out.push({d,x,sm,yok,gel,git})}return out}
@@ -394,10 +394,22 @@ function openGsb(){const R=gsbText(),onlyCh=!!openGsb.only;const R2=onlyCh?R.fil
   openDlg(`<h2>GSB'ye girilecek izinliler · ${AY[M-1]} ${Y}</h2><p class="muted" style="margin:0 0 8px">GSB e-sistemine yoklamayı girerken gün gün bakın: listede olmayan herkes VAR. Yeni gelen ve ayrılanlar da yazıyor.</p>
   <label class="chk" style="min-height:36px"><input type="checkbox" id="gOnly" ${onlyCh?"checked":""} style="width:auto;min-height:0"> Sadece YOK / yeni gelen / ayrılan olan günler</label>
   <div style="max-height:55vh;overflow:auto">${R2.map(line).join("")||'<p class="muted">Gösterilecek gün yok.</p>'}</div>
-  <div class="row" style="margin-top:12px"><button class="btn" id="gCp">Listeyi kopyala</button><button class="btn ghost" id="gCl">Kapat</button></div>`);
+  <div class="row" style="margin-top:12px"><button class="btn" id="gPdf">PDF olarak indir</button><button class="btn ghost" id="gCl">Kapat</button><span class="muted" id="gSt"></span></div>`);
   $("gOnly").onchange=e=>{openGsb.only=e.target.checked;openGsb()};$("gCl").onclick=closeDlg;
-  $("gCp").onclick=async()=>{const t=`${AY[M-1]} ${Y} GSB yoklama listesi\n`+R2.map(r=>`${p2(r.d)}.${p2(M)}.${Y} ${GUN[wd(Y,M,r.d)]} — Kayıtlı ${r.sm.k}, Hazır ${r.sm.v}, İzinli ${r.sm.y}\n  YOK: ${r.yok.join(", ")||"-"}`+(r.gel.length?`\n  Yeni geldi: ${r.gel.join(", ")}`:"")+(r.git.length?`\n  Ayrıldı: ${r.git.join(", ")}`:"")).join("\n");
-    try{await navigator.clipboard.writeText(t);toast("Kopyalandı")}catch(e){const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy");toast("Kopyalandı")}catch(e2){toast("Kopyalanamadı")}a.remove()}}}
+  $("gPdf").onclick=()=>makePdf(pIzinli(R2,onlyCh),`GSB izinliler listesi - ${AY[M-1]} ${Y}.pdf`,$("gPdf"),$("gSt"))}
+/* İzinliler listesi: düzenli A4 tablo; satırlar ölçülüp sayfalara bölünür */
+function pIzinli(R,onlyCh){const W=[66,60,42,40,40,0,92,82];
+  const head=`<table style="font-size:10px"><colgroup>${W.map(w=>w?`<col style="width:${w}px">`:"<col>").join("")}</colgroup>
+  <tr><td colspan="8" style="font-size:15px;font-weight:bold;height:36px">${Y} ${AY[M-1].toLocaleUpperCase("tr")} AYI GSB YOKLAMA GİRİŞİ – İZİNLİ ÖĞRENCİLER LİSTESİ</td></tr>
+  <tr style="height:30px"><th>Tarih</th><th>Gün</th><th>Kayıtlı</th><th>Hazır</th><th>İzinli</th><th>İzinli (YOK) öğrenciler</th><th>Yeni gelen</th><th>Ayrılan</th></tr>`;
+  const rows=R.map(r=>`<tr style="height:24px"><td>${p2(r.d)}.${p2(M)}.${Y}</td><td>${GUN[wd(Y,M,r.d)]}</td><td>${r.sm.k}</td><td>${r.sm.v}</td><td style="font-weight:bold">${r.sm.y}</td><td style="text-align:left;padding:3px 5px">${r.yok.map(esc).join(", ")||'<span style="color:#888">— Herkes VAR —</span>'}</td><td style="text-align:left;padding:3px 5px">${r.gel.map(esc).join(", ")}</td><td style="text-align:left;padding:3px 5px">${r.git.map(esc).join(", ")}</td></tr>`);
+  const foot=`<p style="font-size:9.5px;margin-top:8px">Listede adı olmayan öğrenciler o gün VAR'dır.${onlyCh?" Yalnız izinli, yeni gelen ya da ayrılan olan günler listelenmiştir.":""} Hazırlanma: ${trd(today())}</p>`;
+  if(!rows.length)rows.push(`<tr style="height:28px"><td colspan="8">Gösterilecek gün yok.</td></tr>`);
+  const pr=$("pr");pr.innerHTML=pg("P",head+rows.join("")+"</table>");
+  const tr=[...pr.querySelectorAll("tr")],hh=(tr[0]?.offsetHeight||36)+(tr[1]?.offsetHeight||30),hs=tr.slice(2).map(x=>x.offsetHeight||24);pr.innerHTML="";
+  const AV=1123-52-hh-60,out=[];let cur=[],used=0;
+  rows.forEach((r,i)=>{const h=hs[i]||24;if(cur.length&&used+h>AV){out.push(cur);cur=[];used=0}cur.push(r);used+=h});if(cur.length)out.push(cur);
+  return out.map((p,i)=>pg("P",head+p.join("")+"</table>"+(i===out.length-1?foot:"")))}
 /* ---------- Menüyü geçen aydan kopyala ---------- */
 const prevKey=()=>{const py=M===1?Y-1:Y,pm=M===1?12:M-1;return`${py}-${p2(pm)}`};
 async function copyPrevMenu(){const src=S.menus[prevKey()];if(!src||!Object.keys(src).length){toast("Geçen ayın menüsü yok");return false}
@@ -722,16 +734,16 @@ function vDef(){return vKay()+`<div class="card"><h2>${AY[M-1]} ${Y} defterleri<
 bind.defterler=()=>{bind.kayit();document.querySelectorAll("[data-b]").forEach(c=>c.onchange=()=>{c.checked?pick.add(c.dataset.b):pick.delete(c.dataset.b);preview()});$("pdf").onclick=makePdf;preview()};
 function preview(){const box=$("prev");if(!box)return;const wide=innerWidth>=1000,W=wide?Math.min(Math.max((box.clientWidth-14)/Math.max(1,Math.floor(box.clientWidth/574)),540),900):Math.min(box.clientWidth||340,820);
   box.innerHTML=pages().map(h=>{const L=h.includes('pg L'),w=L?1123:794,hh=L?794:1123,s=W/w;return`<div class="pw" style="width:${W}px;height:${Math.round(hh*s)}px"><div style="transform:scale(${s});transform-origin:0 0">${h}</div></div>`}).join("")||'<p class="muted">Defter seçin.</p>'}
-async function makePdf(){const b=$("pdf"),st=$("pp");if(!S.dl){st.textContent="Bu görünümde dosya indirilemiyor; sayfayı claude.ai'de açın.";return}
+async function makePdf(P0,fname,b0,st0){const b=b0||$("pdf"),st=st0||$("pp");if(!S.dl){st.textContent="Bu görünümde dosya indirilemiyor; sayfayı claude.ai'de açın.";return}
   b.disabled=true;try{st.textContent="Hazırlanıyor…";
     await lib("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");await lib("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
-    const P=pages(),pr=$("pr");let pdf=null;
+    const P=Array.isArray(P0)?P0:pages(),pr=$("pr");let pdf=null;
     for(let i=0;i<P.length;i++){st.textContent=`Sayfa ${i+1} / ${P.length}`;pr.innerHTML=P[i];const el=pr.firstElementChild,L=el.classList.contains("L");
       const cv=await html2canvas(el,{scale:2,backgroundColor:"#fff",logging:false});const img=cv.toDataURL("image/jpeg",.9);
       const o=L?"landscape":"portrait";if(!pdf)pdf=new jspdf.jsPDF({orientation:o,unit:"mm",format:"a4"});else pdf.addPage("a4",o);
       pdf.addImage(img,"JPEG",0,0,L?297:210,L?210:297)}
     pr.innerHTML="";st.textContent="Kaydediliyor…";
-    await S.dl.save({filename:`Marifet Yurdu Defterler - ${AY[M-1]} ${Y}.pdf`,data:pdf.output("blob")});st.textContent="PDF hazır."}
+    await S.dl.save({filename:typeof fname==="string"?fname:`Marifet Yurdu Defterler - ${AY[M-1]} ${Y}.pdf`,data:pdf.output("blob")});st.textContent="PDF hazır."}
   catch(e){st.textContent=e&&e.code==="declined"?"İndirme iptal edildi.":"PDF oluşturulamadı"+(e&&e.code?" ("+e.code+")":"")+"."}
   finally{b.disabled=false}}
 

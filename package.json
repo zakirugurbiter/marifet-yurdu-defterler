@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.10.1",
+  "version": "1.10.2",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "Yoklamadaki liste düğmesinin adı 'GSB'ye girilecek izinliler listesi' oldu ve altına açıklama eklendi. Defterler'deki 'Ay başı işleri' kartı kaldırıldı."
+  "releaseNotes": "GSB'ye girilecek izinliler listesi artık düzenli bir PDF olarak indirilebiliyor (gün gün izinli, yeni gelen ve ayrılan öğrenciler)."
 }
