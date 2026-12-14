@@ -209,7 +209,7 @@ function render(){
   const L=monthList(),n=dim(Y,M),td=today(),dd=(td.slice(0,7)===mKey())?+td.slice(8):n;
   const sm=daySum(L,dd),cap=+S.settings.kapasite||0;
   const gel=L.filter(s=>s.kayit>=mStart()).length,git=L.filter(s=>s.ayrilis&&s.ayrilis<=mEnd()).length;
-  $("stats").innerHTML=[[sm.k,"Kayıtlı ("+dd+" "+AY[M-1]+")"],[sm.y,"İzinli"],[gel+" / "+git,"Gelen / Ayrılan"],[cap-sm.k,"Boş yatak"]].map(x=>`<div class="stat"><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join("");
+  $("stats").innerHTML=[[sm.k,"Kayıtlı ("+dd+" "+AY[M-1]+")"],[sm.y,"İzinli ("+dd+" "+AY[M-1].slice(0,3)+") · ayda "+L.filter(s=>{for(let d=1;d<=n;d++)if(code(s,d)==="Y")return true;return false}).length+" kişi"],[gel+" / "+git,"Gelen / Ayrılan"],[cap-sm.k,"Boş yatak"]].map(x=>`<div class="stat"><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join("");
   const note=(S.err?`<div class="note">${esc(S.err)}</div>`:"")+(S.stale?`<div class="note">Veriler henüz gelmedi; bağlantınızı kontrol edin. Gösterilenler eski olabilir.</div>`:"");
   const V={ogrenciler:vOgr,yoklama:vYok,menu:vMenu,defterler:vDef,ayarlar:vAyar}[view];
   /* Aynı ekran yenileniyorsa sayfa ve tablo kaydırma konumu yerinde kalsın */
