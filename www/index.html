@@ -215,10 +215,13 @@ function render(){
   /* Aynı ekran yenileniyorsa sayfa ve tablo kaydırma konumu yerinde kalsın */
   const same=render.last===view+mKey(),gw=[...document.querySelectorAll(".gridw")].map(g=>[g.scrollLeft,g.scrollTop]),a0=document.querySelector(".gridw"),t0=a0?a0.getBoundingClientRect().top:null,sy=scrollY;
   render.last=view+mKey();
-  const keep=document.activeElement&&document.activeElement.id;
+  const ae=document.activeElement,keep=ae&&ae.id;
+  /* Menüde yazarken kayıt sonrası yenileme imleci kaçırmasın; yazılmakta olan metin de korunsun */
+  const mk=ae&&ae.matches&&ae.matches(".mdl input")?{d:ae.dataset.d,j:ae.dataset.j,v:ae.value,s:ae.selectionStart,e:ae.selectionEnd}:null;
   $("main").innerHTML=note+V();bind[view]&&bind[view]();
   if(same){document.querySelectorAll(".gridw").forEach((g,i)=>{if(gw[i]){g.scrollLeft=gw[i][0];g.scrollTop=gw[i][1]}});
     const a1=document.querySelector(".gridw");if(a1&&t0!=null)scrollTo(0,sy+(a1.getBoundingClientRect().top-t0));else scrollTo(0,sy)}
+  if(mk){const e=document.querySelector(`.mdl input[data-d="${mk.d}"][data-j="${mk.j}"]`);if(e){e.value=mk.v;e.focus({preventScroll:true});try{e.setSelectionRange(mk.s,mk.e)}catch(x){}}}
   if(keep&&$(keep)&&(keep==="srch"||keep.startsWith("c_"))){const e=$(keep);e.focus({preventScroll:true});try{e.setSelectionRange(e.value.length,e.value.length)}catch(x){}}
 }
 const bind={};
@@ -471,19 +474,19 @@ let mTimer=null,mDraft=null,meal="k";
 /* Çeşit sayısı her ay ve öğün için ayrı: seçilmişse o; yoksa menüde dolu en çok çeşit (en az kahvaltı 4, akşam 3; en çok 8). */
 function mCnt(k,ml){const m=S.menus[k]||{},set=(m.cesit||{})[ml];if(set)return set;let x=ml==="k"?4:3;
   for(const [d,v] of Object.entries(m)){if(d==="cesit")continue;const a=(v&&v[ml])||[];for(let j=a.length-1;j>=0;j--)if(String(a[j]||"").trim()){x=Math.max(x,j+1);break}}return Math.min(x,8)}
-function vMenu(){const n=dim(Y,M),m=S.menus[mKey()]||{},cnt=mCnt(mKey(),meal);mDraft=JSON.parse(JSON.stringify(m));
+function vMenu(){const n=dim(Y,M),m=S.menus[mKey()]||{},cnt=mCnt(mKey(),meal);if(!vMenu.pend)mDraft=JSON.parse(JSON.stringify(m));
   const dolu=Object.entries(m).filter(([d,v])=>d!=="cesit"&&Array.isArray(v&&v[meal])&&v[meal].some(x=>x)).length;
   return`<div class="seg" role="tablist"><button class="${meal==="k"?"on":""}" data-meal="k">Kahvaltı</button><button class="${meal==="a"?"on":""}" data-meal="a">Akşam yemeği</button></div>
   <div class="card"><div class="row"><button class="btn" id="mx">${meal==="k"?"Kahvaltı":"Akşam yemeği"} menüsü yükle</button><button class="btn ghost" id="mc">Geçen ayı kopyala</button></div>
   <input type="file" id="mf" accept=".xlsx,.xls,.docx,.doc,.pdf,application/pdf" hidden><p class="muted" id="ms" style="margin:8px 0 0">${AY[M-1]} ${meal==="k"?"kahvaltısı":"akşam yemeği"}: ${dolu} / ${n} gün dolu. Yazdıkça kaydedilir.</p>
   <div class="row" style="margin-top:8px;align-items:center;gap:8px"><span class="muted">Çeşit sayısı:</span><button class="btn ghost" id="cm" aria-label="Çeşit azalt">−</button><b id="cn">${cnt}</b><button class="btn ghost" id="cp" aria-label="Çeşit ekle">+</button><span class="muted" style="font-size:13px">Dosyadan yüklerken kendiliğinden ayarlanır.</span></div>
   <p class="muted" style="margin:6px 0 0;font-size:13.5px">Excel, Word ya da PDF seçebilirsiniz. İlk sütunu tarih olan her satır alınır, gün adı kendiliğinden yazılır. Dosya şu an seçili sekmeye (${meal==="k"?"kahvaltı":"akşam yemeği"}) yüklenir; dosyada KAHVALTI ya da AKŞAM yazıyorsa ona göre ayrılır.</p></div>
-  <div class="card">${Array.from({length:n},(_,i)=>{const d=i+1,v=(m[d]||{})[meal]||[];return`<div class="md"><div class="d"><b>${d} ${AY[M-1].slice(0,3)}</b><span>${GUN[wd(Y,M,d)]}</span></div>
+  <div class="card">${Array.from({length:n},(_,i)=>{const d=i+1,v=(mDraft[d]||{})[meal]||[];return`<div class="md"><div class="d"><b>${d} ${AY[M-1].slice(0,3)}</b><span>${GUN[wd(Y,M,d)]}</span></div>
   <div class="mdl">${Array.from({length:cnt},(_,j)=>`<input data-d="${d}" data-j="${j}" aria-label="${d}. gün ${j+1}. çeşit" placeholder="${j+1}. çeşit" value="${esc(v[j]||"")}">`).join("")}</div></div>`}).join("")}</div>`}
 bind.menu=()=>{document.querySelectorAll("[data-meal]").forEach(b=>b.onclick=()=>{meal=b.dataset.meal;render()});
   document.querySelectorAll(".mdl input").forEach(e=>e.oninput=()=>{const d=e.dataset.d;mDraft[d]=mDraft[d]||{k:["","","",""],a:["","",""]};
     mDraft[d][meal]=mDraft[d][meal]||[];mDraft[d][meal][+e.dataset.j]=e.value;$("ms").textContent="Kaydediliyor…";clearTimeout(mTimer);const k=mKey(),body=JSON.parse(JSON.stringify(mDraft));
-    const lb="Menü "+e.dataset.d+" "+AY[M-1]+" "+(meal==="k"?"kahvaltı":"akşam");mTimer=setTimeout(async()=>{if(await save(()=>S.db.collection("menus").doc(k).set(body),"",lb))$("ms").textContent="Kaydedildi"},900)});
+    const lb="Menü "+e.dataset.d+" "+AY[M-1]+" "+(meal==="k"?"kahvaltı":"akşam");vMenu.pend=true;mTimer=setTimeout(async()=>{vMenu.pend=false;if(await save(()=>S.db.collection("menus").doc(k).set(body),"",lb))$("ms").textContent="Kaydedildi"},900)});
   $("mc").onclick=async()=>{if(await copyPrevMenu())render()};
   const setC=async v=>{v=Math.max(1,Math.min(8,v));const k=mKey(),body=JSON.parse(JSON.stringify(S.menus[k]||{}));body.cesit={...(body.cesit||{}),[meal]:v};
     if(await save(()=>S.db.collection("menus").doc(k).set(body),"",(meal==="k"?"Kahvaltı":"Akşam")+" çeşit sayısı "+v)){S.menus[k]=body;render()}};

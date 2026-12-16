@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.10.8",
+  "version": "1.10.9",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "Menüde çeşit sayısı artık sabit değil: dosyada kaç çeşit varsa (8'e kadar) o kadar alınır; Menü sayfasında − / + ile değiştirilebilir. PDF de buna göre basılır."
+  "releaseNotes": "Menüye elle yazarken kayıt sonrası imlecin kutudan çıkması düzeltildi; yavaş yazınca da yazmaya devam edebilirsiniz."
 }
