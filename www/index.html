@@ -240,7 +240,10 @@ const ucretSrc=(s,k=mKey())=>{const A=s.ucretAy||{};if(A[k]!=null)return[A[k],"a
   const prev=Object.keys(A).filter(x=>x<k&&Number(A[x])>0).sort().pop();if(prev)return[A[prev],"devir",prev];return[s.ucret,"standart"]};
 const ucretOf=(s,k=mKey())=>ucretSrc(s,k)[0];
 const emptyV=v=>v==null||String(v).trim()==="";
-const feeIssue=s=>!(s.ucretOnay||{})[mKey()]&&(emptyV(ucretOf(s))||Number(ucretOf(s))===0);
+/* Bu ay ayrılan öğrencinin ücreti genelde alınmaz: önceki aydan devreden tutar varsa bile o ay için
+   ücret açıkça yazılana (alınmadıysa 0) ya da onaylanana kadar eksik sayılır. */
+const leftThisMonth=s=>!!(s.ayrilis&&s.ayrilis.slice(0,7)===mKey());
+const feeIssue=s=>!(s.ucretOnay||{})[mKey()]&&(leftThisMonth(s)?!(s.ucretAy&&s.ucretAy[mKey()]!=null):(emptyV(ucretOf(s))||Number(ucretOf(s))===0));
 const issues=s=>[...(s.onay?[]:KD.filter(([f])=>f!=="ucret"&&f!=="depozito"&&emptyV(s[f])).map(x=>x[0])),...(feeIssue(s)?["ucret"]:[])];
 const needsCheck=s=>issues(s).length>0;
 const valOf=(s,f)=>f==="ucret"?ucretOf(s):s[f];
@@ -262,13 +265,14 @@ function vOgr(){
     :`<input id="srch" placeholder="Ad, oda veya TC ara" value="${esc(q)}" style="margin-bottom:10px"><p class="muted" style="margin:0 0 8px">Hücreye dokunup değiştirin; hücreden çıkınca kaydedilir. Bu bilgiler kayıt defteri çıktısına aynen gelir. Ücret sütunu ${AY[M-1]} ayınındır; yazdığınız tutar sonraki aylara da geçer (o aylarda ayrıca değiştirebilirsiniz). Turuncu: boş ya da 0.</p>`;
   if(!rows.length)return seg+top+info;
   if(ogMode==="eksik")return seg+top+info+`<div class="list">${rows.map(s=>`<div class="card" style="margin:0"><b>${esc(s.ad)}</b><span class="muted" style="font-size:13px"> · Oda ${esc(s.oda||"?")}</span>
-    <div class="grid2">${issues(s).map(f=>{const c=KD.find(x=>x[0]===f);return`<div><label for="c_${esc(s.id)}_${f}">${labOf(f,c[1])}${NUMF.has(f)&&!emptyV(valOf(s,f))&&Number(valOf(s,f))===0?" (şu an 0)":" (boş)"}</label><input class="ek" id="c_${esc(s.id)}_${f}" data-id="${esc(s.id)}" data-f="${f}" value="${esc(valOf(s,f)??"")}"${NUMF.has(f)?' inputmode="numeric"':""} style="background:#fff4e0;color:#3b2a00"></div>`}).join("")}</div>
+    ${leftThisMonth(s)&&issues(s).includes("ucret")?`<div class="note" style="margin:8px 0 0;font-size:14px">🚪 Bu öğrenci <b>${trd(s.ayrilis)}</b> tarihinde yurttan çıktı. ${AY[M-1]} ücretini güncelleyin: alındıysa tutarı yazın, alınmadıysa <b>0</b> yazın.</div>`:""}
+    <div class="grid2">${issues(s).map(f=>{const c=KD.find(x=>x[0]===f);return`<div><label for="c_${esc(s.id)}_${f}">${labOf(f,c[1])}${f==="ucret"&&leftThisMonth(s)?" (çıkış ayı)":NUMF.has(f)&&!emptyV(valOf(s,f))&&Number(valOf(s,f))===0?" (şu an 0)":" (boş)"}</label><input class="ek" id="c_${esc(s.id)}_${f}" data-id="${esc(s.id)}" data-f="${f}" value="${esc(valOf(s,f)??"")}"${NUMF.has(f)?' inputmode="numeric"':""} style="background:#fff4e0;color:#3b2a00"></div>`}).join("")}</div>
     <div class="row" style="margin-top:10px"><button class="btn" data-onay="${esc(s.id)}">Onayla</button><span class="muted" style="font-size:13px">Yazdıklarınız hücreden çıkınca kaydedilir. 0 ya da boş doğruysa sadece Onayla'ya basın.</span></div></div>`).join("")}</div>`;
   return seg+top+info+`<div class="gridw"><table class="kt"><thead><tr><th>Adı Soyadı</th>${KD.map(c=>`<th style="min-width:${c[2]}px">${labOf(c[0],c[1])}</th>`).join("")}${ogMode==="eksik"?"<th></th>":""}</tr></thead><tbody>
   ${rows.map(s=>{const bad=new Set(issues(s));return`<tr><td><input id="c_${esc(s.id)}_ad" data-id="${esc(s.id)}" data-f="ad" value="${esc(s.ad)}" aria-label="Adı Soyadı"></td>${KD.map(([f,l])=>`<td class="${bad.has(f)?"warn":""}"><input id="c_${esc(s.id)}_${f}" data-id="${esc(s.id)}" data-f="${f}" value="${esc(valOf(s,f)??"")}" aria-label="${esc(s.ad)} ${labOf(f,l)}"${NUMF.has(f)?' inputmode="numeric"':""}></td>`).join("")}${ogMode==="eksik"?`<td><button class="btn" data-onay="${esc(s.id)}">Onayla</button></td>`:""}</tr>`}).join("")}</tbody></table></div>`}
 async function cellSave(e){const s=S.students.find(x=>x.id===e.dataset.id);if(!s)return;const f=e.dataset.f;let v=e.value.trim();
   if(NUMF.has(f))v=v===""?null:(+v.replace(/[^\d]/g,"")||0);else if(f==="ad")v=v.toLocaleUpperCase("tr");
-  if((valOf(s,f)??"")===(v??""))return;const o={...s};delete o.id;if(f!=="ucret")o.elle={...(s.elle||{}),[f]:true};
+  if((valOf(s,f)??"")===(v??"")&&!(f==="ucret"&&leftThisMonth(s)&&!(s.ucretAy&&s.ucretAy[mKey()]!=null)&&v!=null))return;const o={...s};delete o.id;if(f!=="ucret")o.elle={...(s.elle||{}),[f]:true};
   if(f==="ucret")o.ucretAy={...(s.ucretAy||{}),[mKey()]:v};else o[f]=v;
   await save(()=>S.db.collection("students").doc(s.id).set(o),"Kaydedildi",s.ad+" · "+labOf(f,KD.find(x=>x[0]===f)?.[1]||"Ad"))}
 bind.ogrenciler=()=>{const sr=$("srch");if(sr)sr.oninput=e=>{q=e.target.value;render()};$("add").onclick=()=>edit(null);$("imp").onclick=impDlg;

@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.10.12",
+  "version": "1.10.13",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "'Geçen ayı kopyala' düğmesi artık onay istiyor; bu ayda girili menü varsa üzerine yazılacağını söylüyor."
+  "releaseNotes": "O ay yurttan çıkan öğrenci Eksikler'de 'Bu öğrenci … tarihinde çıktı, ücreti güncelleyin' uyarısıyla görünür; ücret yazılınca (alınmadıysa 0) ya da onaylanınca kalkar."
 }
