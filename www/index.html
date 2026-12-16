@@ -433,7 +433,7 @@ function pIzinli(G){const W=[40,210,110,0,60];
 /* ---------- Menüyü geçen aydan kopyala ---------- */
 const prevKey=()=>{const py=M===1?Y-1:Y,pm=M===1?12:M-1;return`${py}-${p2(pm)}`};
 async function copyPrevMenu(){const src=S.menus[prevKey()];if(!src||!Object.keys(src).length){toast("Geçen ayın menüsü yok");return false}
-  const body={};for(let d=1;d<=dim(Y,M);d++)if(src[d])body[d]=src[d];if(await save(()=>S.db.collection("menus").doc(mKey()).set(body),"Menü geçen aydan kopyalandı",AY[M-1]+" menüsü kopyalandı")){S.menus[mKey()]=body;return true}return false}
+  const body={};for(let d=1;d<=dim(Y,M);d++)if(src[d])body[d]=src[d];if(src.cesit)body.cesit={...src.cesit};if(await save(()=>S.db.collection("menus").doc(mKey()).set(body),"Menü geçen aydan kopyalandı",AY[M-1]+" menüsü kopyalandı")){S.menus[mKey()]=body;return true}return false}
 /* ---------- Ay başı işleri ---------- */
 function vAyBasi(){const menuOk=Object.keys(S.menus[mKey()]||{}).length>0,prevOk=Object.keys(S.menus[prevKey()]||{}).length>0,eks=monthList().filter(needsCheck).length;
   const it=(ok,t,btn)=>`<div class="izr"><span>${ok?"✅":"⬜"} ${t}</span>${btn||""}</div>`;
@@ -468,11 +468,15 @@ function stHist(s){const fmt=v=>v==null||v===""?"—":Number(v).toLocaleString("
 
 /* ---------- Menü ---------- */
 let mTimer=null,mDraft=null,meal="k";
-function vMenu(){const n=dim(Y,M),m=S.menus[mKey()]||{},cnt=meal==="k"?4:3;mDraft=JSON.parse(JSON.stringify(m));
-  const dolu=Object.values(m).filter(v=>(v[meal]||[]).some(x=>x)).length;
+/* Çeşit sayısı her ay ve öğün için ayrı: seçilmişse o; yoksa menüde dolu en çok çeşit (en az kahvaltı 4, akşam 3; en çok 8). */
+function mCnt(k,ml){const m=S.menus[k]||{},set=(m.cesit||{})[ml];if(set)return set;let x=ml==="k"?4:3;
+  for(const [d,v] of Object.entries(m)){if(d==="cesit")continue;const a=(v&&v[ml])||[];for(let j=a.length-1;j>=0;j--)if(String(a[j]||"").trim()){x=Math.max(x,j+1);break}}return Math.min(x,8)}
+function vMenu(){const n=dim(Y,M),m=S.menus[mKey()]||{},cnt=mCnt(mKey(),meal);mDraft=JSON.parse(JSON.stringify(m));
+  const dolu=Object.entries(m).filter(([d,v])=>d!=="cesit"&&Array.isArray(v&&v[meal])&&v[meal].some(x=>x)).length;
   return`<div class="seg" role="tablist"><button class="${meal==="k"?"on":""}" data-meal="k">Kahvaltı</button><button class="${meal==="a"?"on":""}" data-meal="a">Akşam yemeği</button></div>
   <div class="card"><div class="row"><button class="btn" id="mx">${meal==="k"?"Kahvaltı":"Akşam yemeği"} menüsü yükle</button><button class="btn ghost" id="mc">Geçen ayı kopyala</button></div>
   <input type="file" id="mf" accept=".xlsx,.xls,.docx,.doc,.pdf,application/pdf" hidden><p class="muted" id="ms" style="margin:8px 0 0">${AY[M-1]} ${meal==="k"?"kahvaltısı":"akşam yemeği"}: ${dolu} / ${n} gün dolu. Yazdıkça kaydedilir.</p>
+  <div class="row" style="margin-top:8px;align-items:center;gap:8px"><span class="muted">Çeşit sayısı:</span><button class="btn ghost" id="cm" aria-label="Çeşit azalt">−</button><b id="cn">${cnt}</b><button class="btn ghost" id="cp" aria-label="Çeşit ekle">+</button><span class="muted" style="font-size:13px">Dosyadan yüklerken kendiliğinden ayarlanır.</span></div>
   <p class="muted" style="margin:6px 0 0;font-size:13.5px">Excel, Word ya da PDF seçebilirsiniz. İlk sütunu tarih olan her satır alınır, gün adı kendiliğinden yazılır. Dosya şu an seçili sekmeye (${meal==="k"?"kahvaltı":"akşam yemeği"}) yüklenir; dosyada KAHVALTI ya da AKŞAM yazıyorsa ona göre ayrılır.</p></div>
   <div class="card">${Array.from({length:n},(_,i)=>{const d=i+1,v=(m[d]||{})[meal]||[];return`<div class="md"><div class="d"><b>${d} ${AY[M-1].slice(0,3)}</b><span>${GUN[wd(Y,M,d)]}</span></div>
   <div class="mdl">${Array.from({length:cnt},(_,j)=>`<input data-d="${d}" data-j="${j}" aria-label="${d}. gün ${j+1}. çeşit" placeholder="${j+1}. çeşit" value="${esc(v[j]||"")}">`).join("")}</div></div>`}).join("")}</div>`}
@@ -481,6 +485,9 @@ bind.menu=()=>{document.querySelectorAll("[data-meal]").forEach(b=>b.onclick=()=
     mDraft[d][meal]=mDraft[d][meal]||[];mDraft[d][meal][+e.dataset.j]=e.value;$("ms").textContent="Kaydediliyor…";clearTimeout(mTimer);const k=mKey(),body=JSON.parse(JSON.stringify(mDraft));
     const lb="Menü "+e.dataset.d+" "+AY[M-1]+" "+(meal==="k"?"kahvaltı":"akşam");mTimer=setTimeout(async()=>{if(await save(()=>S.db.collection("menus").doc(k).set(body),"",lb))$("ms").textContent="Kaydedildi"},900)});
   $("mc").onclick=async()=>{if(await copyPrevMenu())render()};
+  const setC=async v=>{v=Math.max(1,Math.min(8,v));const k=mKey(),body=JSON.parse(JSON.stringify(S.menus[k]||{}));body.cesit={...(body.cesit||{}),[meal]:v};
+    if(await save(()=>S.db.collection("menus").doc(k).set(body),"",(meal==="k"?"Kahvaltı":"Akşam")+" çeşit sayısı "+v)){S.menus[k]=body;render()}};
+  $("cm").onclick=()=>setC(mCnt(mKey(),meal)-1);$("cp").onclick=()=>setC(mCnt(mKey(),meal)+1);
   $("mx").onclick=()=>$("mf").click();
   $("mf").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("ms").textContent="Okunuyor…";
     try{$("ms").textContent=await menuImport(f,meal)}catch(err){$("ms").textContent="Dosya okunamadı. Menü bir tablo halinde olmalı ve ilk sütunda tarih bulunmalı."}e.target.value=""}};
@@ -550,10 +557,11 @@ async function menuImport(f,defMeal){const nm=f.name.toLowerCase();let T;
     for(const r of R){const i0=r.findIndex(c=>String(c??"").trim()!=="");if(i0<0)continue;const d=cellDate(r[i0]);if(!d)continue;
       let rest=r.slice(i0+1).map(c=>String(c??"").replace(/\s+/g," ").trim());if(rest.length&&isDay(rest[0]))rest=rest.slice(1);
       while(rest.length&&!rest[rest.length-1])rest.pop();if(!rest.length)continue;
-      const n=t==="k"?4:3,items=rest.slice(0,n);while(items.length<n)items.push("");
+      const items=rest.slice(0,8);
       const k=d.slice(0,7),day=String(+d.slice(8));out[k]=out[k]||{};out[k][day]=out[k][day]||{};out[k][day][t]=items;cnt[t]++}}
   const keys=Object.keys(out);if(!keys.length)return"Menü bulunamadı. İlk sütunda tarih (ör. 01.12.2026) olan satırlar olmalı.";
   for(const k of keys){const cur=JSON.parse(JSON.stringify(S.menus[k]||{}));for(const [d,v] of Object.entries(out[k]))cur[d]={...(cur[d]||{}),...v};
+    if(cur.cesit){for(const t of Object.keys(cnt))if(cnt[t])delete cur.cesit[t]}
     if(!await save(()=>S.db.collection("menus").doc(k).set(cur)))return"Kaydedilemedi.";S.menus[k]=cur}
   const msg=[cnt.k?"kahvaltı "+cnt.k+" gün":"",cnt.a?"akşam yemeği "+cnt.a+" gün":""].filter(Boolean).join(", ");
   const lbl=keys.map(k=>AY[+k.slice(5)-1]+" "+k.slice(0,4)).join(", ");
@@ -665,7 +673,7 @@ function pNob(){const n=dim(Y,M),P=S.settings.nobet,R=[];for(let d=1;d<=n;d++)fo
   const ch=chunk(R,24);return ch.map((part,i)=>pg("L",head+part.map(r=>`<tr style="height:25px"><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td></td><td>${esc(r[2])}</td><td></td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td></td><td>${esc(r[5])}</td><td></td></tr>`).join("")+"</table>"+
    (i===ch.length-1?`<table style="width:260px;margin-top:18px;font-size:11px"><tr><th colspan="2">Kontrol Eden</th></tr><tr><td>Adı Soyadı</td><td>İmza</td></tr><tr style="height:40px"><td></td><td></td></tr></table>`:"")))}
 function pMenu(t,k,cnt){const n=dim(Y,M),m=S.menus[mKey()]||{},im=S.settings.imza;
-  return[pg("P",`<table style="font-size:10.5px"><colgroup><col style="width:92px"><col style="width:92px">${Array.from({length:cnt},()=>"<col>").join("")}</colgroup>
+  return[pg("P",`<table style="font-size:${cnt>5?9:cnt>4?9.8:10.5}px"><colgroup><col style="width:${cnt>4?78:92}px"><col style="width:${cnt>4?72:92}px">${Array.from({length:cnt},()=>"<col>").join("")}</colgroup>
   <tr><td colspan="${cnt+2}" style="font-size:17px;font-weight:bold;height:40px">${Y} ${AY[M-1].toLocaleUpperCase("tr")} AYI ${t} MENÜSÜ</td></tr>
   <tr style="height:26px"><th>TARİH</th><th>GÜN</th>${Array.from({length:cnt},(_,j)=>`<th>${j+1}. ÇEŞİT</th>`).join("")}</tr>
   ${Array.from({length:n},(_,i)=>{const d=i+1,v=(m[d]||{})[k]||[];return`<tr style="height:25px"><td>${p2(d)}.${p2(M)}.${Y}</td><td style="font-weight:bold">${GUN[wd(Y,M,d)]}</td>${Array.from({length:cnt},(_,j)=>`<td>${esc(v[j]||"")}</td>`).join("")}</tr>`}).join("")}</table>
@@ -674,7 +682,7 @@ function pMenu(t,k,cnt){const n=dim(Y,M),m=S.menus[mKey()]||{},im=S.settings.imz
   <div style="margin-top:22px">Öğrenci Temsilcisi<br>${esc(im.temsilci)}<br>İmza</div><div style="margin-top:22px">Aşçı<br>${esc(im.asci)}<br>İmza</div><div style="margin-top:22px">Müdür<br>${esc(im.mudur)}<br>İmza</div></div>`)]}
 function blank(t,h,rows,rh,extra=""){return[pg("L",`<table style="font-size:10px"><tr><td colspan="${h.length}" style="font-size:16px;font-weight:bold;height:40px">${t}</td></tr><tr style="height:46px">${h.map(x=>`<th>${x}</th>`).join("")}</tr>
   ${Array.from({length:rows},(_,i)=>`<tr style="height:${rh}px">${h.map((x,j)=>`<td>${j===0&&h[0]==="Sıra No"?i+1:""}</td>`).join("")}</tr>`).join("")}</table>${extra}`)]}
-function pages(){const P={yok:pYok,gun:pGun,kay:pKay,nob:pNob,kah:()=>pMenu("KAHVALTI","k",4),aks:()=>pMenu("AKŞAM YEMEĞİ","a",3),
+function pages(){const P={yok:pYok,gun:pGun,kay:pKay,nob:pNob,kah:()=>pMenu("KAHVALTI","k",mCnt(mKey(),"k")),aks:()=>pMenu("AKŞAM YEMEĞİ","a",mCnt(mKey(),"a")),
   dis:()=>pBook("dis"),ziy:()=>pBook("ziy"),den:()=>pBook("den"),
   _dis:()=>blank("ÖĞRENCİ DİSİPLİN KURULU KARAR DEFTERİ",["Adı Soyadı","TCKNO","Olay Tarihi","Olay Açıklama","Ceza Türü","İşlediği Fiil","Ceza Onay Tarihi ve Sayısı","Tebliğ-Tebellüğ Tarihi","İtiraz Tarihi","İtirazın Durumu","İtiraz Onay/Red Tarihi"],10,58),
   _ziy:()=>blank("ZİYARETÇİ DEFTERİ",["Sıra No","Adı Soyadı","TCKNO","Araç Plaka No","Firma Adı","Görüşeceği Kişi / Birim","Ziyaret Sebebi","Tarih","Giriş Saati","Çıkış Saati","Görevlinin İmzası","Ziyaretçinin İmzası"],12,48),
