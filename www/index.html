@@ -498,7 +498,9 @@ bind.menu=()=>{document.querySelectorAll("[data-meal]").forEach(b=>b.onclick=()=
   document.querySelectorAll(".mdl input").forEach(e=>e.oninput=()=>{const d=e.dataset.d;mDraft[d]=mDraft[d]||{k:["","","",""],a:["","",""]};
     mDraft[d][meal]=mDraft[d][meal]||[];mDraft[d][meal][+e.dataset.j]=e.value;$("ms").textContent="Kaydediliyor…";clearTimeout(mTimer);const k=mKey(),body=JSON.parse(JSON.stringify(mDraft));
     const lb="Menü "+e.dataset.d+" "+AY[M-1]+" "+(meal==="k"?"kahvaltı":"akşam");vMenu.pend=true;mTimer=setTimeout(async()=>{vMenu.pend=false;if(await save(()=>S.db.collection("menus").doc(k).set(body),"",lb))$("ms").textContent="Kaydedildi"},900)});
-  $("mc").onclick=async()=>{if(await copyPrevMenu())render()};
+  $("mc").onclick=async()=>{const pk=prevKey(),pm=AY[+pk.slice(5)-1],cur=S.menus[mKey()]||{},dolu=Object.keys(cur).filter(d=>d!=="cesit"&&["k","a"].some(t=>(cur[d][t]||[]).some(x=>x))).length;
+    if(!Object.keys(S.menus[pk]||{}).length){toast("Geçen ayın menüsü yok");return}
+    if(await ask(`<b>${pm}</b> ayının kahvaltı ve akşam menüsü <b>${AY[M-1]}</b> ayına kopyalanacak.${dolu?`<br>${AY[M-1]} ayında şu an <b>${dolu} gün</b> menü girili; bunların yerine geçen ayınki yazılır.`:""}<br>Yanlışlıkla olursa Geri al ile dönebilirsiniz.`,"Evet, kopyala",!!dolu)&&await copyPrevMenu())render()};
   $("mt").onclick=async()=>{try{await lib(CDN+"xlsx/0.18.5/xlsx.full.min.js");const wb=XLSX.utils.book_new(),n=dim(Y,M);
     for(const [ml,ad,c] of [["k","KAHVALTI",6],["a","AKŞAM YEMEĞİ",6]]){const m=S.menus[mKey()]||{};
       const rows=[[`${Y} ${AY[M-1].toLocaleUpperCase("tr")} AYI ${ad} MENÜSÜ`],["TARİH","GÜN",...Array.from({length:c},(_,j)=>`${j+1}. ÇEŞİT`)]];
