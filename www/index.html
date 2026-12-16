@@ -480,7 +480,18 @@ function vMenu(){const n=dim(Y,M),m=S.menus[mKey()]||{},cnt=mCnt(mKey(),meal);if
   <div class="card"><div class="row"><button class="btn" id="mx">${meal==="k"?"Kahvaltı":"Akşam yemeği"} menüsü yükle</button><button class="btn ghost" id="mc">Geçen ayı kopyala</button></div>
   <input type="file" id="mf" accept=".xlsx,.xls,.docx,.doc,.pdf,application/pdf" hidden><p class="muted" id="ms" style="margin:8px 0 0">${AY[M-1]} ${meal==="k"?"kahvaltısı":"akşam yemeği"}: ${dolu} / ${n} gün dolu. Yazdıkça kaydedilir.</p>
   <div class="row" style="margin-top:8px;align-items:center;gap:8px"><span class="muted">Çeşit sayısı:</span><button class="btn ghost" id="cm" aria-label="Çeşit azalt">−</button><b id="cn">${cnt}</b><button class="btn ghost" id="cp" aria-label="Çeşit ekle">+</button><span class="muted" style="font-size:13px">Dosyadan yüklerken kendiliğinden ayarlanır.</span></div>
-  <p class="muted" style="margin:6px 0 0;font-size:13.5px">Excel, Word ya da PDF seçebilirsiniz. İlk sütunu tarih olan her satır alınır, gün adı kendiliğinden yazılır. Dosya şu an seçili sekmeye (${meal==="k"?"kahvaltı":"akşam yemeği"}) yüklenir; dosyada KAHVALTI ya da AKŞAM yazıyorsa ona göre ayrılır.</p></div>
+  <p class="muted" style="margin:6px 0 0;font-size:13.5px">Excel, Word ya da PDF seçebilirsiniz. İlk sütunu tarih olan her satır alınır, gün adı kendiliğinden yazılır. Dosya şu an seçili sekmeye (${meal==="k"?"kahvaltı":"akşam yemeği"}) yüklenir; dosyada KAHVALTI ya da AKŞAM yazıyorsa ona göre ayrılır.</p>
+  <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">Menü dosyası nasıl olmalı? · Örnek Excel</summary>
+  <div style="font-size:14px;line-height:1.6;margin-top:6px">
+  <p style="margin:4px 0">Hatasız okunması için dosya şu düzende olmalı:</p>
+  <ul style="margin:4px 0;padding-left:20px">
+  <li>Her gün <b>tek satır</b>; satırın <b>ilk hücresi tarih</b> (01.12.2026 gibi).</li>
+  <li>Sonra isterseniz <b>gün adı</b>, ardından her çeşit <b>ayrı hücrede</b> (1. çeşit, 2. çeşit…). 8 çeşide kadar olabilir.</li>
+  <li>"TAHİN – PEKMEZ" gibi iki yiyecek tek çeşitse <b>aynı hücreye</b> yazın.</li>
+  <li>En üste başlık satırı koyun: <b>TARİH · GÜN · 1. ÇEŞİT · 2. ÇEŞİT…</b> Başlıkta KAHVALTI ya da AKŞAM yazarsa öğün kendiliğinden ayrılır.</li>
+  <li>"1. HAFTA" gibi ara satırlar ve birleştirilmiş hücreler mümkünse olmasın.</li>
+  <li>En güvenlisi <b>Excel</b>, sonra Word. PDF'te yazılar bazen parça parça saklandığından hata olabilir; yükledikten sonra listeye bir göz atın.</li></ul>
+  <button class="btn ghost" id="mt" style="margin-top:6px">Örnek Excel dosyasını indir (${AY[M-1]} ${Y})</button></div></details></div>
   <div class="card">${Array.from({length:n},(_,i)=>{const d=i+1,v=(mDraft[d]||{})[meal]||[];return`<div class="md"><div class="d"><b>${d} ${AY[M-1].slice(0,3)}</b><span>${GUN[wd(Y,M,d)]}</span></div>
   <div class="mdl">${Array.from({length:cnt},(_,j)=>`<input data-d="${d}" data-j="${j}" aria-label="${d}. gün ${j+1}. çeşit" placeholder="${j+1}. çeşit" value="${esc(v[j]||"")}">`).join("")}</div></div>`}).join("")}</div>`}
 bind.menu=()=>{document.querySelectorAll("[data-meal]").forEach(b=>b.onclick=()=>{meal=b.dataset.meal;render()});
@@ -488,6 +499,13 @@ bind.menu=()=>{document.querySelectorAll("[data-meal]").forEach(b=>b.onclick=()=
     mDraft[d][meal]=mDraft[d][meal]||[];mDraft[d][meal][+e.dataset.j]=e.value;$("ms").textContent="Kaydediliyor…";clearTimeout(mTimer);const k=mKey(),body=JSON.parse(JSON.stringify(mDraft));
     const lb="Menü "+e.dataset.d+" "+AY[M-1]+" "+(meal==="k"?"kahvaltı":"akşam");vMenu.pend=true;mTimer=setTimeout(async()=>{vMenu.pend=false;if(await save(()=>S.db.collection("menus").doc(k).set(body),"",lb))$("ms").textContent="Kaydedildi"},900)});
   $("mc").onclick=async()=>{if(await copyPrevMenu())render()};
+  $("mt").onclick=async()=>{try{await lib(CDN+"xlsx/0.18.5/xlsx.full.min.js");const wb=XLSX.utils.book_new(),n=dim(Y,M);
+    for(const [ml,ad,c] of [["k","KAHVALTI",6],["a","AKŞAM YEMEĞİ",6]]){const m=S.menus[mKey()]||{};
+      const rows=[[`${Y} ${AY[M-1].toLocaleUpperCase("tr")} AYI ${ad} MENÜSÜ`],["TARİH","GÜN",...Array.from({length:c},(_,j)=>`${j+1}. ÇEŞİT`)]];
+      for(let d=1;d<=n;d++){const v=((m[d]||{})[ml]||[]).slice(0,c);rows.push([`${p2(d)}.${p2(M)}.${Y}`,GUN[wd(Y,M,d)],...v])}
+      const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:12},{wch:11},...Array.from({length:c},()=>({wch:20}))];ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:c+1}}];XLSX.utils.book_append_sheet(wb,ws,ad)}
+    const out=XLSX.write(wb,{bookType:"xlsx",type:"array"});
+    await S.dl.save({filename:`Menü örneği - ${AY[M-1]} ${Y}.xlsx`,data:new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})})}catch(e){if(e&&e.code!=="declined")toast("İndirilemedi")}};
   const setC=async v=>{v=Math.max(1,Math.min(8,v));const k=mKey(),body=JSON.parse(JSON.stringify(S.menus[k]||{}));body.cesit={...(body.cesit||{}),[meal]:v};
     if(await save(()=>S.db.collection("menus").doc(k).set(body),"",(meal==="k"?"Kahvaltı":"Akşam")+" çeşit sayısı "+v)){S.menus[k]=body;render()}};
   $("cm").onclick=()=>setC(mCnt(mKey(),meal)-1);$("cp").onclick=()=>setC(mCnt(mKey(),meal)+1);
@@ -522,17 +540,19 @@ async function pdfTables(f){await lib(CDN+"pdf.js/3.11.174/pdf.min.js");await li
   const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise,out=[];
   let title="",grp=null;
   for(let p=1;p<=pdf.numPages;p++){const page=await pdf.getPage(p),tc=await page.getTextContent();
-    const items=tc.items.filter(it=>it.str&&it.str.trim()).map(it=>({s:it.str.trim(),x:it.transform[4],y:it.transform[5],w:it.width||0}));
+    const items=tc.items.filter(it=>it.str&&it.str.trim()).map(it=>({s:it.str.trim(),x:it.transform[4],y:it.transform[5],w:it.width||0,h:Math.abs(it.transform[3])||it.height||10}));
     const lines=[];for(const it of items.sort((a,b)=>b.y-a.y||a.x-b.x)){const L=lines.find(l=>Math.abs(l.y-it.y)<3.5);L?L.it.push(it):lines.push({y:it.y,it:[it]})}
     lines.forEach(l=>l.it.sort((a,b)=>a.x-b.x));
     /* "TAHİN-PEKMEZ", "Reçel, Bal", "Peynir / Zeytin" gibi tek çeşit, PDF'te ayrı parçalara bölünmüş olabilir:
        tire, virgül, eğik çizgi ya da & ile bağlanan komşu parçalar tek çeşit sayılır. */
     const CJ=/[-–—\/,&+]$/,CS=/^[-–—\/,&+]/;
     lines.forEach(l=>{const r=[];for(const it of l.it){const pv=r[r.length-1];
-      if(pv&&(CJ.test(pv.s)||CS.test(it.s))&&it.x-(pv.x+pv.w)<8&&it.x-(pv.x+pv.w)>-2){const gap=it.x-(pv.x+pv.w);pv.s=pv.s+(gap>1.5||/[,&+]$/.test(pv.s)?" ":"")+it.s;pv.w=it.x+it.w-pv.x}
+      const gap=pv?it.x-(pv.x+pv.w):0,h=pv?Math.min(pv.h,it.h):10;
+      if(pv&&gap>-1.5&&(gap<Math.max(2,0.45*h)||((CJ.test(pv.s)||CS.test(it.s))&&gap<8))){pv.s=pv.s+(gap>0.12*h||/[,&+]$/.test(pv.s)?" ":"")+it.s;pv.w=it.x+it.w-pv.x}
       else r.push({...it})}l.it=r});
     for(const l of lines){const U=trU(l.it.map(i=>i.s).join(" "));
       const dated=!!cellDate(l.it[0].s),isHead=l.it.some(i=>{const u=trU(i.s);return u==="TARİH"||u==="TARIH"});
+      if(!dated&&!isHead&&/^\d+\s*\.?\s*HAFTA/.test(U))continue;
       if(!dated&&!isHead&&/KAHVALTI|AKŞAM|AKSAM|MENÜ|MENU/.test(U)){title=U;grp=null;continue}
       if(isHead){grp={title,lines:[],head:l,p};out.push(grp);continue}
       if(dated){if(!grp){grp={title,lines:[],head:null,p};out.push(grp)}grp.lines.push({...l,p});continue}
@@ -540,7 +560,10 @@ async function pdfTables(f){await lib(CDN+"pdf.js/3.11.174/pdf.min.js");await li
   return out.map(g=>{
     let cols;
     if(g.head){cols=[];for(const i of g.head.it){const u=trU(i.s),lc=cols[cols.length-1];if(lc&&/^(ÇEŞİT|ÇEŞIT|CESIT)/.test(u)&&/^\d+\.?$/.test(lc.h)){lc.r=i.x+i.w;lc.h+=" "+u;continue}cols.push({h:u,x:i.x,r:i.x+i.w})}}
-    else{const xs=[];g.lines.forEach(l=>l.it.forEach(i=>xs.push(i.x)));xs.sort((a,b)=>a-b);const cl=[];
+    else{return{title:g.title,rows:g.lines.map(l=>{const ph=l.it.map(i=>({...i}));
+      (l.more||[]).forEach(m=>m.it.forEach(i=>{let best=null,bo=-1e9;for(const q of ph){const ov=Math.min(q.x+q.w,i.x+i.w)-Math.max(q.x,i.x);if(ov>bo){bo=ov;best=q}}if(best)best.s=joinTxt(best.s,i.s)}));
+      return ph.map(q=>q.s)})}}
+    if(false){const xs=[];g.lines.forEach(l=>l.it.forEach(i=>xs.push(i.x)));xs.sort((a,b)=>a-b);const cl=[];
       for(const x of xs){const c=cl[cl.length-1];if(c&&x-c.last<14){c.n++;c.last=x}else cl.push({x,last:x,n:1})}
       cols=cl.filter(c=>c.n>=Math.max(2,g.lines.length*0.15)).map(c=>({x:c.x,r:c.last+40}))}
     if(!cols.length)return{title:g.title,rows:[]};

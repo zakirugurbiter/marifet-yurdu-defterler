@@ -1,6 +1,6 @@
 {
   "name": "marifet-yurdu-defterler",
-  "version": "1.10.10",
+  "version": "1.10.11",
   "private": true,
   "description": "Marifet Yurdu Defterler - yoklama, kayıt, nöbet ve menü defterleri",
   "scripts": {
@@ -20,5 +20,5 @@
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
   },
-  "releaseNotes": "PDF'ten menü yüklerken 'TAHİN-PEKMEZ', 'REÇEL / BAL' gibi tek çeşit artık iki sütuna bölünmüyor; kısaltılmış gün adları (Pzt, Çrş…) ve az günde görülen 5.-6. çeşit sütunları da doğru okunuyor."
+  "releaseNotes": "PDF menü okuma iyileştirildi (parçalanmış kelimeler, alt satıra taşan yazılar, '1. HAFTA' satırları, başlıksız tablolar). Menü sayfasına 'Menü dosyası nasıl olmalı?' açıklaması ve örnek Excel indirme eklendi."
 }
